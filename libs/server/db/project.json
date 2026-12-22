@@ -1,0 +1,45 @@
+{
+  "name": "db",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/server/db/src",
+  "projectType": "library",
+  "tags": ["scope:server", "type:infra"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:noop",
+      "dependsOn": ["build"],
+      "cache": true
+    },
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/server/db",
+        "main": "libs/server/db/src/index.ts",
+        "tsConfig": "libs/server/db/tsconfig.lib.json",
+        "assets": [
+          "libs/server/db/*.md",
+          {
+            "input": "libs/server/db/src/migrations",
+            "glob": "**/*",
+            "output": "migrations"
+          }
+        ]
+      }
+    },
+    "int-test": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "vitest run --config libs/server/db/vitest.int.config.mts"
+      }
+    },
+    "migrate": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "tsx libs/server/db/src/migrate.ts"
+      }
+    }
+  }
+}

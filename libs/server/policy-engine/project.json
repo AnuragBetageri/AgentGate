@@ -1,0 +1,18 @@
+{
+  "name": "policy-engine",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/server/policy-engine/src",
+  "projectType": "library",
+  "tags": ["scope:server", "type:domain-pure"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/server/policy-engine",
+        "main": "libs/server/policy-engine/src/index.ts",
+        "tsConfig": "libs/server/policy-engine/tsconfig.lib.json"
+      }
+    }
+  }
+}

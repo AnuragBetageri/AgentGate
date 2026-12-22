@@ -1,0 +1,34 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "experimentalDecorators": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "declaration": false,
+    "esModuleInterop": true,
+    "composite": true,
+    "paths": {
+      "@agentgate/shared-contracts": ["./libs/shared/contracts/src/index.ts"],
+      "@agentgate/shared-util": ["./libs/shared/util/src/index.ts"],
+      "@agentgate/server-platform": ["./libs/server/platform/src/index.ts"],
+      "@agentgate/server-db": ["./libs/server/db/src/index.ts"],
+      "@agentgate/server-testing": ["./libs/server/testing/src/index.ts"],
+      "@agentgate/web-ui": ["./libs/web/ui/src/index.ts"],
+      "@agentgate/server-audit": ["./libs/server/audit/src/index.ts"],
+      "@agentgate/server-mcp-proxy": ["./libs/server/mcp-proxy/src/index.ts"],
+      "@agentgate/server-identity": ["./libs/server/identity/src/index.ts"],
+      "@agentgate/server-policy-engine": ["./libs/server/policy-engine/src/index.ts"],
+      "@agentgate/server-access": ["./libs/server/access/src/index.ts"]
+    }
+  },
+  "exclude": ["node_modules", "dist", "coverage"]
+}

@@ -1,0 +1,19 @@
+{
+  "name": "mcp-proxy",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/server/mcp-proxy/src",
+  "projectType": "library",
+  "tags": ["scope:server", "type:domain-module"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/server/mcp-proxy",
+        "main": "libs/server/mcp-proxy/src/index.ts",
+        "tsConfig": "libs/server/mcp-proxy/tsconfig.lib.json",
+        "assets": ["libs/server/mcp-proxy/*.md"]
+      }
+    }
+  }
+}
