@@ -1,0 +1,25 @@
+{
+  "name": "registry",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/server/registry/src",
+  "projectType": "library",
+  "tags": ["scope:server", "type:domain-module"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/server/registry",
+        "main": "libs/server/registry/src/index.ts",
+        "tsConfig": "libs/server/registry/tsconfig.lib.json"
+      }
+    },
+    "int-test": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "vitest run --config libs/server/registry/vitest.int.config.mts"
+      }
+    }
+  }
+}
