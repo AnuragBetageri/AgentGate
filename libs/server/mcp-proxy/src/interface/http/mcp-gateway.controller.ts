@@ -32,8 +32,7 @@ export class McpGatewayController {
 
     const server = createMcpGatewayServer(
       agent.agentId,
-      this.dependencies.serverPrefix,
-      this.dependencies.upstreamFactory,
+      this.dependencies.registry,
       this.dependencies.auditWriter,
       this.dependencies.accessPolicy,
     );

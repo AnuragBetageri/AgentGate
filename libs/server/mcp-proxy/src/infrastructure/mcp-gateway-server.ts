@@ -6,37 +6,42 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import type { AuditWriter } from '@agentgate/server-audit';
 import type { AccessPolicyService } from '@agentgate/server-access';
-import { CallMcpToolUseCase } from '../application/call-mcp-tool.use-case';
-import type { McpUpstreamClientFactory } from '../application/ports/mcp-upstream-client';
+import { CallMcpToolUseCase, splitQualifiedToolName } from '../application/call-mcp-tool.use-case';
+import type { McpToolRegistry } from '../application/ports/mcp-tool-registry';
 
 export function createMcpGatewayServer(
   agentId: string,
-  serverPrefix: string,
-  upstreamFactory: McpUpstreamClientFactory,
+  registry: McpToolRegistry,
   auditWriter: AuditWriter,
   accessPolicy: AccessPolicyService,
 ): Server {
-  const callTool = new CallMcpToolUseCase(serverPrefix, upstreamFactory, auditWriter);
+  const callTool = new CallMcpToolUseCase(registry, auditWriter);
   const server = new Server(
     { name: 'agentgate', version: '0.1.0' },
     { capabilities: { tools: {} } },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
-    const upstream = await upstreamFactory.connect();
-    try {
-      const { tools } = await upstream.listTools();
-      const visibleTools: Tool[] = [];
-      for (const tool of tools) {
-        const name = `${serverPrefix}__${tool.name}`;
-        if (await accessPolicy.isToolVisible(agentId, name)) {
-          visibleTools.push({ ...tool, name });
-        }
+    const tools = await registry.listEnabledTools();
+    const visibleTools: Tool[] = [];
+    for (const entry of tools) {
+      const name = `${entry.server.prefix}__${entry.tool.name}`;
+      if (await accessPolicy.isToolVisible(agentId, name)) {
+        const { title, description, inputSchema, annotations, execution, icons, outputSchema } =
+          entry.tool;
+        visibleTools.push({
+          name,
+          inputSchema,
+          ...(title === undefined ? {} : { title }),
+          ...(description === undefined ? {} : { description }),
+          ...(annotations === undefined ? {} : { annotations }),
+          ...(execution === undefined ? {} : { execution }),
+          ...(icons === undefined ? {} : { icons }),
+          ...(outputSchema === undefined ? {} : { outputSchema }),
+        });
       }
-      return { tools: visibleTools };
-    } finally {
-      await upstream.close();
     }
+    return { tools: visibleTools };
   });
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
@@ -47,9 +52,10 @@ export function createMcpGatewayServer(
         decision.effect === 'APPROVAL_REQUIRED'
           ? `Approval required${decision.approverRole ? ` from ${decision.approverRole}` : ''}: ${decision.reason}. The approval workflow is not enabled yet.`
           : `Denied by AgentGate: ${decision.reason}.`;
+      const prefix = splitQualifiedToolName(request.params.name)?.prefix ?? 'unknown';
       await auditWriter.write({
         agentId,
-        serverPrefix,
+        serverPrefix: prefix,
         toolName: request.params.name,
         decision: 'deny',
         outcome: 'failure',

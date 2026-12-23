@@ -10,6 +10,7 @@
     "@agentgate/server-audit": "workspace:*",
     "@agentgate/server-identity": "workspace:*",
     "@agentgate/server-platform": "workspace:*",
+    "@agentgate/server-registry": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@nestjs/common": "^12.7.3",
     "tslib": "^2.3.0"

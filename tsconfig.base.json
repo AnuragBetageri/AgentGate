@@ -27,7 +27,8 @@
       "@agentgate/server-mcp-proxy": ["./libs/server/mcp-proxy/src/index.ts"],
       "@agentgate/server-identity": ["./libs/server/identity/src/index.ts"],
       "@agentgate/server-policy-engine": ["./libs/server/policy-engine/src/index.ts"],
-      "@agentgate/server-access": ["./libs/server/access/src/index.ts"]
+      "@agentgate/server-access": ["./libs/server/access/src/index.ts"],
+      "@agentgate/server-registry": ["./libs/server/registry/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "dist", "coverage"]

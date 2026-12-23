@@ -1,7 +1,7 @@
 import type { AuditEvent } from '@agentgate/server-audit';
 import { AuditWriter } from '@agentgate/server-audit';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { McpUpstreamClientFactory } from './ports/mcp-upstream-client';
+import { McpToolRegistry } from './ports/mcp-tool-registry';
 
 export interface CallMcpToolInput {
   readonly agentId: string;
@@ -18,20 +18,20 @@ export class UnknownUpstreamToolError extends Error {
 
 export class CallMcpToolUseCase {
   constructor(
-    private readonly serverPrefix: string,
-    private readonly upstreamFactory: McpUpstreamClientFactory,
+    private readonly registry: McpToolRegistry,
     private readonly auditWriter: AuditWriter,
   ) {}
 
   async execute(input: CallMcpToolInput): Promise<CallToolResult> {
-    const qualifiedPrefix = `${this.serverPrefix}__`;
-    if (
-      !input.toolName.startsWith(qualifiedPrefix) ||
-      input.toolName.length === qualifiedPrefix.length
-    ) {
+    const qualified = splitQualifiedToolName(input.toolName);
+    const match = qualified
+      ? await this.registry.findEnabledTool(qualified.prefix, qualified.toolName)
+      : undefined;
+    if (!qualified || !match) {
+      const serverPrefix = qualified?.prefix ?? 'unknown';
       await this.auditWriter.write({
         agentId: input.agentId,
-        serverPrefix: this.serverPrefix,
+        serverPrefix,
         toolName: input.toolName,
         decision: 'deny',
         outcome: 'failure',
@@ -39,26 +39,30 @@ export class CallMcpToolUseCase {
       throw new UnknownUpstreamToolError(input.toolName);
     }
 
-    const upstreamToolName = input.toolName.slice(qualifiedPrefix.length);
     const decision: AuditEvent['decision'] = 'allow';
     let upstream;
     try {
-      upstream = await this.upstreamFactory.connect();
+      upstream = await this.registry.connect(match.server.id);
     } catch (error) {
-      await this.writeAudit(input, decision, 'failure');
+      await this.writeAudit(input, match.server.prefix, decision, 'failure');
       throw error;
     }
 
     try {
       let result: CallToolResult;
       try {
-        result = await upstream.callTool(upstreamToolName, input.arguments);
+        result = await upstream.callTool(match.tool.name, input.arguments);
       } catch (error) {
-        await this.writeAudit(input, decision, 'failure');
+        await this.writeAudit(input, match.server.prefix, decision, 'failure');
         throw error;
       }
 
-      await this.writeAudit(input, decision, result.isError === true ? 'failure' : 'success');
+      await this.writeAudit(
+        input,
+        match.server.prefix,
+        decision,
+        result.isError === true ? 'failure' : 'success',
+      );
       return result;
     } finally {
       await upstream.close();
@@ -67,15 +71,29 @@ export class CallMcpToolUseCase {
 
   private writeAudit(
     input: CallMcpToolInput,
+    serverPrefix: string,
     decision: AuditEvent['decision'],
     outcome: AuditEvent['outcome'],
   ): Promise<void> {
     return this.auditWriter.write({
       agentId: input.agentId,
-      serverPrefix: this.serverPrefix,
+      serverPrefix,
       toolName: input.toolName,
       decision,
       outcome,
     });
   }
+}
+
+export function splitQualifiedToolName(
+  toolName: string,
+): { readonly prefix: string; readonly toolName: string } | undefined {
+  const separator = toolName.indexOf('__');
+  if (separator <= 0 || separator === toolName.length - 2) {
+    return undefined;
+  }
+  return {
+    prefix: toolName.slice(0, separator),
+    toolName: toolName.slice(separator + 2),
+  };
 }

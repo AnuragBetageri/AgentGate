@@ -1,5 +1,10 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import type { AddressInfo } from 'node:net';
+import { createServer } from 'node:http';
+import { z } from 'zod';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { startTestPostgres } from '@agentgate/server-testing';
@@ -18,6 +23,7 @@ const agentToken = `ag_${'A'.repeat(43)}`;
 const adminEmail = 'admin@agentgate.test';
 const adminPassword = 'temporary-admin-password';
 const jwtSecret = 'integration-jwt-secret-with-at-least-thirty-two-bytes';
+const credentialEncryptionKey = Buffer.alloc(32, 19).toString('base64');
 
 describe('MCP gateway integration', () => {
   let container: StartedPostgreSqlContainer;
@@ -27,6 +33,7 @@ describe('MCP gateway integration', () => {
   let apiUrl: string;
   let gatewayUserId: string;
   let adminUserId: string;
+  let upstreams: Array<{ readonly url: string; close(): Promise<void> }>;
   let previousEnvironment: Record<string, string | undefined>;
 
   beforeAll(async () => {
@@ -37,9 +44,15 @@ describe('MCP gateway integration', () => {
     previousEnvironment = {
       AG_DATABASE_URL: process.env['AG_DATABASE_URL'],
       AG_JWT_SECRET: process.env['AG_JWT_SECRET'],
+      AG_CREDENTIAL_ENCRYPTION_KEY: process.env['AG_CREDENTIAL_ENCRYPTION_KEY'],
     };
     process.env['AG_DATABASE_URL'] = container.getConnectionUri();
     process.env['AG_JWT_SECRET'] = jwtSecret;
+    process.env['AG_CREDENTIAL_ENCRYPTION_KEY'] = credentialEncryptionKey;
+    upstreams = [
+      await startRegistryTestUpstream('primary', 'primary-secret'),
+      await startRegistryTestUpstream('secondary', 'secondary-secret'),
+    ];
 
     const adminHash = await new Argon2PasswordHasher().hash(adminPassword);
     const admin = await database.pool.query<{ id: string }>(
@@ -74,7 +87,11 @@ describe('MCP gateway integration', () => {
        FROM roles role
        CROSS JOIN (VALUES
          ('pgdemo__list_tables', 'ALLOW', '[]'),
-         ('pgdemo__query', 'ALLOW', '[{"argument":"sql","operator":"SQL_STATEMENT_IN","value":["SELECT"]}]')
+         ('pgdemo__query', 'ALLOW', '[{"argument":"sql","operator":"SQL_STATEMENT_IN","value":["SELECT"]}]'),
+         ('second__list_tables', 'ALLOW', '[]'),
+         ('second__query', 'ALLOW', '[{"argument":"sql","operator":"SQL_STATEMENT_IN","value":["SELECT"]}]'),
+         ('pgstdio__list_tables', 'ALLOW', '[]'),
+         ('pgstdio__query', 'ALLOW', '[{"argument":"sql","operator":"SQL_STATEMENT_IN","value":["SELECT"]}]')
        ) AS permission(tool_pattern, effect, argument_rules)
        WHERE role.key = 'INTERN'`,
     );
@@ -94,6 +111,9 @@ describe('MCP gateway integration', () => {
 
   afterAll(async () => {
     await app?.close();
+    for (const upstream of upstreams ?? []) {
+      await upstream.close();
+    }
     await database?.pool.end();
     await container?.stop();
 
@@ -106,7 +126,139 @@ describe('MCP gateway integration', () => {
     }
   });
 
-  it('authenticates, lists and forwards a tool call, then persists its audit event', async () => {
+  it('registers and discovers two servers, then exposes only enabled, permitted tools', async () => {
+    const loginResponse = await fetch(`${apiUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: adminEmail, password: adminPassword }),
+    });
+    expect(loginResponse.status).toBe(200);
+    const login = (await loginResponse.json()) as { accessToken: string };
+    const adminAuthorization = { authorization: `Bearer ${login.accessToken}` };
+
+    const insecureProductionRegistration = await fetch(`${apiUrl}/servers`, {
+      method: 'POST',
+      headers: { ...adminAuthorization, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'insecure production server',
+        prefix: 'insecure',
+        environment: 'production',
+        configuration: { transport: 'http', url: 'http://example.test/mcp' },
+      }),
+    });
+    expect(insecureProductionRegistration.status).toBe(400);
+
+    const registered: Array<{ id: string; prefix: string }> = [];
+    for (const [index, upstream] of upstreams.entries()) {
+      const prefix = index === 0 ? 'pgdemo' : 'second';
+      const registerResponse = await fetch(`${apiUrl}/servers`, {
+        method: 'POST',
+        headers: { ...adminAuthorization, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: `${prefix} integration upstream`,
+          prefix,
+          environment: index === 0 ? 'development' : 'staging',
+          configuration: { transport: 'http', url: upstream.url },
+          credentials: {
+            authorization: `Bearer ${index === 0 ? 'primary-secret' : 'secondary-secret'}`,
+          },
+        }),
+      });
+      expect(registerResponse.status).toBe(201);
+      const server = (await registerResponse.json()) as { id: string; prefix: string };
+      registered.push(server);
+
+      const replaceCredentials = await fetch(`${apiUrl}/servers/${server.id}/credentials`, {
+        method: 'PUT',
+        headers: { ...adminAuthorization, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          credentials: {
+            authorization: `Bearer ${index === 0 ? 'primary-secret' : 'secondary-secret'}`,
+          },
+        }),
+      });
+      expect(replaceCredentials.status).toBe(200);
+
+      const encryptedCredential = await database.pool.query<{ ciphertext: Buffer }>(
+        'SELECT ciphertext FROM mcp_server_credentials WHERE server_id = $1',
+        [server.id],
+      );
+      expect(encryptedCredential.rows[0]?.ciphertext.toString('utf8')).not.toContain('secret');
+
+      const discoveryResponse = await fetch(`${apiUrl}/servers/${server.id}/discover`, {
+        method: 'POST',
+        headers: adminAuthorization,
+      });
+      expect(discoveryResponse.status).toBe(201);
+      const discovered = (await discoveryResponse.json()) as Array<{
+        name: string;
+        enabled: boolean;
+        riskLevel: string | null;
+      }>;
+      expect(discovered.map((tool) => tool.name).sort()).toEqual(['list_tables', 'query']);
+      expect(discovered.every((tool) => !tool.enabled && tool.riskLevel === null)).toBe(true);
+
+      for (const tool of discovered) {
+        const enableResponse = await fetch(
+          `${apiUrl}/servers/${server.id}/tools/${encodeURIComponent(tool.name)}`,
+          {
+            method: 'PATCH',
+            headers: { ...adminAuthorization, 'content-type': 'application/json' },
+            body: JSON.stringify({ enabled: true, riskLevel: 'LOW' }),
+          },
+        );
+        expect(enableResponse.status).toBe(200);
+      }
+    }
+
+    const stdioRegistration = await fetch(`${apiUrl}/servers`, {
+      method: 'POST',
+      headers: { ...adminAuthorization, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'PostgreSQL stdio integration upstream',
+        prefix: 'pgstdio',
+        environment: 'development',
+        configuration: {
+          transport: 'stdio',
+          command: process.execPath,
+          args: ['--import', 'tsx', 'apps/demo-mcp-postgres/src/main.ts'],
+        },
+        credentials: { AG_DATABASE_URL: container.getConnectionUri() },
+      }),
+    });
+    expect(stdioRegistration.status).toBe(201);
+    const stdioServer = (await stdioRegistration.json()) as { id: string; prefix: string };
+    registered.push(stdioServer);
+    const stdioDiscovery = await fetch(`${apiUrl}/servers/${stdioServer.id}/discover`, {
+      method: 'POST',
+      headers: adminAuthorization,
+    });
+    expect(stdioDiscovery.status).toBe(201);
+    const stdioTools = (await stdioDiscovery.json()) as Array<{
+      name: string;
+      enabled: boolean;
+      riskLevel: string | null;
+    }>;
+    expect(stdioTools.map((tool) => tool.name).sort()).toEqual(['list_tables', 'query']);
+    expect(stdioTools.every((tool) => !tool.enabled && tool.riskLevel === null)).toBe(true);
+    for (const tool of stdioTools) {
+      const enableResponse = await fetch(
+        `${apiUrl}/servers/${stdioServer.id}/tools/${encodeURIComponent(tool.name)}`,
+        {
+          method: 'PATCH',
+          headers: { ...adminAuthorization, 'content-type': 'application/json' },
+          body: JSON.stringify({ enabled: true, riskLevel: 'MEDIUM' }),
+        },
+      );
+      expect(enableResponse.status).toBe(200);
+    }
+
+    const listedServers = await fetch(`${apiUrl}/servers`, { headers: adminAuthorization });
+    expect(listedServers.status).toBe(200);
+    const serverListJson = await listedServers.text();
+    expect(serverListJson).not.toContain('primary-secret');
+    expect(serverListJson).not.toContain(container.getConnectionUri());
+
     const client = new Client({ name: 'agentgate-integration', version: '0.1.0' });
     const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
       requestInit: { headers: { authorization: `Bearer ${agentToken}` } },
@@ -116,15 +268,36 @@ describe('MCP gateway integration', () => {
       await client.connect(transport);
       const { tools } = await client.listTools();
 
-      expect(tools.map((tool) => tool.name)).toEqual(['pgdemo__list_tables', 'pgdemo__query']);
+      expect(tools.map((tool) => tool.name)).toEqual([
+        'pgdemo__list_tables',
+        'pgdemo__query',
+        'pgstdio__list_tables',
+        'pgstdio__query',
+        'second__list_tables',
+        'second__query',
+      ]);
 
       const result = await client.callTool({
         name: 'pgdemo__query',
         arguments: { sql: 'SELECT 1 AS one' },
       });
 
-      expect(result.content).toEqual([{ type: 'text', text: '[{"one":1}]' }]);
+      expect(result.content).toEqual([
+        { type: 'text', text: '[{"source":"primary","sql":"SELECT 1 AS one"}]' },
+      ]);
       expect(result.isError).not.toBe(true);
+      const secondResult = await client.callTool({
+        name: 'second__query',
+        arguments: { sql: 'SELECT 1 AS one' },
+      });
+      expect(secondResult.content).toEqual([
+        { type: 'text', text: '[{"source":"secondary","sql":"SELECT 1 AS one"}]' },
+      ]);
+      const stdioResult = await client.callTool({
+        name: 'pgstdio__query',
+        arguments: { sql: 'SELECT 1 AS one' },
+      });
+      expect(stdioResult.content).toEqual([{ type: 'text', text: '[{"one":1}]' }]);
 
       const audit = await database.pool.query(
         `SELECT agent_id, server_prefix, tool_name, decision, outcome
@@ -157,6 +330,21 @@ describe('MCP gateway integration', () => {
         ['pgdemo__query'],
       );
       expect(denialAudit.rows).toEqual([{ decision: 'deny', outcome: 'failure' }]);
+
+      const disableTool = await fetch(`${apiUrl}/servers/${registered[1]?.id}/tools/query`, {
+        method: 'PATCH',
+        headers: { ...adminAuthorization, 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled: false, riskLevel: 'LOW' }),
+      });
+      expect(disableTool.status).toBe(200);
+      const updatedTools = await client.listTools();
+      expect(updatedTools.tools.map((tool) => tool.name)).toEqual([
+        'pgdemo__list_tables',
+        'pgdemo__query',
+        'pgstdio__list_tables',
+        'pgstdio__query',
+        'second__list_tables',
+      ]);
     } finally {
       await client.close();
     }
@@ -269,6 +457,10 @@ describe('MCP gateway integration', () => {
     };
     expect(memberSession.mustChangePassword).toBe(true);
     const memberAuthorization = { authorization: `Bearer ${memberSession.accessToken}` };
+    const memberRegistryAccess = await fetch(`${apiUrl}/servers`, {
+      headers: memberAuthorization,
+    });
+    expect(memberRegistryAccess.status).toBe(403);
     const expiry = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
     const blockedTokenCreate = await fetch(`${apiUrl}/agent-tokens`, {
@@ -394,3 +586,63 @@ describe('MCP gateway integration', () => {
     }
   });
 });
+
+async function startRegistryTestUpstream(
+  source: string,
+  expectedAuthorization: string,
+): Promise<{ readonly url: string; close(): Promise<void> }> {
+  const httpServer = createServer((request, response) => {
+    if (request.method !== 'POST' || request.url !== '/mcp') {
+      response.writeHead(404).end();
+      return;
+    }
+    if (request.headers.authorization !== `Bearer ${expectedAuthorization}`) {
+      response.writeHead(401).end();
+      return;
+    }
+
+    const mcpServer = new McpServer({ name: `registry-test-${source}`, version: '0.1.0' });
+    mcpServer.registerTool('list_tables', { title: 'List tables' }, async () => ({
+      content: [{ type: 'text', text: `${source}-tables` }],
+    }));
+    mcpServer.registerTool(
+      'query',
+      { title: 'Query', inputSchema: { sql: z.string() } },
+      async ({ sql }) => ({
+        content: [{ type: 'text', text: JSON.stringify([{ source, sql }]) }],
+      }),
+    );
+    const transport = new StreamableHTTPServerTransport();
+    response.on('close', () => {
+      mcpServer
+        .close()
+        .catch((error: unknown) => console.error('Test MCP server close failed', error));
+    });
+    void (async () => {
+      try {
+        await mcpServer.connect(transport);
+        await transport.handleRequest(request, response);
+      } catch (error) {
+        console.error('Test MCP request failed', error);
+        if (!response.headersSent) {
+          response.writeHead(500).end();
+        }
+      }
+    })();
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    httpServer.once('error', reject);
+    httpServer.listen(0, '127.0.0.1', resolve);
+  });
+  const address = httpServer.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${address.port}/mcp`,
+    close: async () => {
+      httpServer.closeAllConnections();
+      await new Promise<void>((resolve, reject) => {
+        httpServer.close((error) => (error ? reject(error) : resolve()));
+      });
+    },
+  };
+}
