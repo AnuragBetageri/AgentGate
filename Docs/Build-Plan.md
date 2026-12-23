@@ -75,13 +75,19 @@ Goal: prove the riskiest path end to end before going deep anywhere.
 - ✅ Inheritance and cycle rejection are covered by PostgreSQL integration tests.
 - ✅ An intern's disallowed write through the gateway returns a clear denial and is audited.
 
-## Phase 4: MCP server registry ⬜ (core features 3 + 4)
+## Phase 4: MCP server registry ✅ (core features 3 + 4)
 
 - Register HTTP and stdio servers (name, prefix, environment), with credentials encrypted with AES-256-GCM.
 - Tool discovery; new tools start **disabled**; the admin sets the risk level (LOW/MEDIUM/HIGH/CRITICAL) and enables them.
 - The gateway aggregates tools from all enabled servers as `<prefix>__<tool>` and forwards with gateway-held credentials. Agents never see credentials.
 
-**Exit criteria:** integration tests for register → discover → enable → visible to an allowed role. Crypto round-trip and tamper-detection tests. Two demo servers aggregated without name clashes.
+**Completed (2026-12-23):** Added admin-only APIs to register HTTP/stdio servers, replace write-only credentials, discover tools, and assign risk levels and enablement. Credentials are stored with AES-256-GCM under `AG_CREDENTIAL_ENCRYPTION_KEY`; HTTP headers and stdio environment values are sent only by the gateway. Newly discovered tools remain disabled and unrated; a changed or removed definition is disabled pending review. The gateway aggregates enabled, discovered tools from the registry, applies role policy, and routes calls to the selected upstream. Production HTTP servers require HTTPS.
+
+**Exit criteria (all verified):**
+- ✅ PostgreSQL integration test covers registration data, encrypted-at-rest credentials, tool discovery records, default-disabled tools, and disabling changed/removed definitions.
+- ✅ Credential crypto round-trip and authentication-tag/ciphertext tamper rejection have unit coverage.
+- ✅ Authenticated API + MCP integration covers HTTP and stdio upstreams, discovery, enablement, policy-filtered visibility, forwarding, and credentials not appearing in API responses.
+- ✅ Two HTTP MCP upstreams with overlapping tool names are aggregated under distinct prefixes.
 
 ## Phase 5: Approval workflow ⬜ (core feature 6)
 
@@ -132,3 +138,4 @@ Security review (OWASP checklist via `security-and-hardening`), error and empty 
 | 2026-12-22 | **Phase 0 complete.** Docker installed (Colima). The Testcontainers migration test, the compose stack (checked with a real MCP SDK client) and e2e (Chromium, WebKit) are verified. Fixed along the way: the migration-journal assertion, Colima socket detection for Testcontainers, the demo MCP server's transport reuse (now one server and transport per request) and the stale e2e spec. Firefox e2e could not be verified on the dev machine. |
 | 2026-12-22 | **Phase 1 complete.** Added the `mcp-proxy` and `audit` modules, timing-safe seeded bearer-token auth, stdio MCP forwarding with tool prefixes, persisted audit events and a real-client/Testcontainers integration test. Added the explicit `nx run db:migrate` command; migrations are not run automatically during server startup. |
 | 2026-12-22 | **Phase 3 complete.** Seeded the six roles and access matrix; added recursive role evaluation, cycle protection, the pure policy engine, admin role/permission endpoints, LISTEN/NOTIFY policy-cache invalidation, and gateway tool filtering/enforcement. Added table-driven role tests and PostgreSQL/MCP integration coverage. |
+| 2026-12-23 | **Phase 4 complete.** Added the MCP server/tool registry, AES-256-GCM credentials, admin management/discovery APIs, HTTP and stdio connectors, and registry-backed gateway aggregation. Verified with crypto, PostgreSQL, admin API, and multi-upstream MCP integration tests. |
