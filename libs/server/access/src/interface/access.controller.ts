@@ -75,8 +75,8 @@ const permissionSchema = z
   })
   .refine(
     (permission) =>
-      permission.effect === 'APPROVAL_REQUIRED' || permission.approverRole === undefined,
-    { message: 'Only approval policies may specify an approver role' },
+      (permission.effect === 'APPROVAL_REQUIRED') === (permission.approverRole !== undefined),
+    { message: 'Approval policies require an approver role; other policies must not specify one' },
   );
 const permissionBodySchema = permissionSchema.transform((permission): CreateAccessPermission => ({
   role: permission.role,

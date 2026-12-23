@@ -504,17 +504,58 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@24.19.5)(@vitest/coverage-v8@4.1.12)(jsdom@27.4.0(@noble/hashes@1.8.0)(supports-color@8.1.1))(vite@8.4.4(@types/node@24.19.5)(esbuild@0.27.7)(jiti@2.7.0)(less@4.8.1(supports-color@8.1.1))(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
+  libs/server/approval:
+    dependencies:
+      '@agentgate/server-db':
+        specifier: workspace:*
+        version: link:../db
+      '@agentgate/server-identity':
+        specifier: workspace:*
+        version: link:../identity
+      '@agentgate/server-testing':
+        specifier: workspace:*
+        version: link:../testing
+      '@nestjs/common':
+        specifier: ^12.0.0
+        version: 12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.19.5)(@vitest/coverage-v8@4.1.12)(jsdom@27.4.0(@noble/hashes@1.8.0)(supports-color@8.1.1))(vite@8.4.4(@types/node@24.19.5)(esbuild@0.27.7)(jiti@2.7.0)(less@4.8.1(supports-color@8.1.1))(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
   libs/server/audit:
     dependencies:
       '@agentgate/server-db':
         specifier: workspace:*
         version: link:../db
+      '@agentgate/server-identity':
+        specifier: workspace:*
+        version: link:../identity
+      '@agentgate/server-testing':
+        specifier: workspace:*
+        version: link:../testing
       '@nestjs/common':
         specifier: ^12.0.0
         version: 12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
       tslib:
         specifier: ^2.3.0
         version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.19.5)(@vitest/coverage-v8@4.1.12)(jsdom@27.4.0(@noble/hashes@1.8.0)(supports-color@8.1.1))(vite@8.4.4(@types/node@24.19.5)(esbuild@0.27.7)(jiti@2.7.0)(less@4.8.1(supports-color@8.1.1))(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
   libs/server/db:
     dependencies:
@@ -580,6 +621,9 @@ importers:
       '@agentgate/server-access':
         specifier: workspace:*
         version: link:../access
+      '@agentgate/server-approval':
+        specifier: workspace:*
+        version: link:../approval
       '@agentgate/server-audit':
         specifier: workspace:*
         version: link:../audit

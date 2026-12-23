@@ -28,6 +28,7 @@ export interface AgentTokenRecord {
 }
 
 export interface AgentTokenStatus {
+  readonly tokenId: string;
   readonly userId: string;
   readonly userIsActive: boolean;
   readonly expiresAt: Date;

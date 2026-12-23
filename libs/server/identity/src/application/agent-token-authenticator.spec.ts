@@ -6,6 +6,7 @@ describe('AgentTokenAuthenticator', () => {
 
   it('looks up only a SHA-256 digest and returns the active user identity', async () => {
     const findAgentTokenByHash = vi.fn(async (): Promise<AgentTokenStatus> => ({
+      tokenId: 'token-1',
       userId: 'user-1',
       userIsActive: true,
       expiresAt: new Date('2026-12-23T00:00:00.000Z'),
@@ -17,6 +18,7 @@ describe('AgentTokenAuthenticator', () => {
 
     await expect(authenticator.authenticate(`Bearer ${token}`)).resolves.toEqual({
       agentId: 'user-1',
+      tokenId: 'token-1',
     });
     expect(findAgentTokenByHash).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f]{64}$/));
     expect(findAgentTokenByHash).not.toHaveBeenCalledWith(token);
@@ -26,6 +28,7 @@ describe('AgentTokenAuthenticator', () => {
     {
       name: 'expired token',
       record: {
+        tokenId: 'token-1',
         userId: 'user-1',
         userIsActive: true,
         expiresAt: new Date('2026-12-21T23:59:59.999Z'),
@@ -35,6 +38,7 @@ describe('AgentTokenAuthenticator', () => {
     {
       name: 'revoked token',
       record: {
+        tokenId: 'token-1',
         userId: 'user-1',
         userIsActive: true,
         expiresAt: new Date('2026-12-23T00:00:00.000Z'),
@@ -44,6 +48,7 @@ describe('AgentTokenAuthenticator', () => {
     {
       name: 'inactive user',
       record: {
+        tokenId: 'token-1',
         userId: 'user-1',
         userIsActive: false,
         expiresAt: new Date('2026-12-23T00:00:00.000Z'),

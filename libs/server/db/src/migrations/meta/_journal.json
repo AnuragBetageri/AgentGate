@@ -36,6 +36,20 @@
       "when": 1798080000000,
       "tag": "0004_mcp_registry",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798166400000,
+      "tag": "0005_approval_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798252800000,
+      "tag": "0006_audit_dashboard",
+      "breakpoints": true
     }
   ]
 }

@@ -200,7 +200,8 @@ export class PostgresAccessRepository extends AccessRepository implements OnModu
        SELECT role.id, $2, $3, $4::jsonb, approver.id, $6
        FROM roles role
        LEFT JOIN roles approver ON approver.key = $5
-       WHERE role.key = $1 AND ($5::text IS NULL OR approver.id IS NOT NULL)
+       WHERE role.key = $1
+         AND ($5::text IS NULL OR (approver.id IS NOT NULL AND approver.can_approve))
        RETURNING id`,
       [
         permission.role,

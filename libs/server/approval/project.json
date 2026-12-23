@@ -1,0 +1,25 @@
+{
+  "name": "approval",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/server/approval/src",
+  "projectType": "library",
+  "tags": ["scope:server", "type:domain-module"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/server/approval",
+        "main": "libs/server/approval/src/index.ts",
+        "tsConfig": "libs/server/approval/tsconfig.lib.json"
+      }
+    },
+    "int-test": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "vitest run --config libs/server/approval/vitest.int.config.mts"
+      }
+    }
+  }
+}

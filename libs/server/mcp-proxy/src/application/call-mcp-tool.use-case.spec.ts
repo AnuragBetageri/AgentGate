@@ -68,6 +68,7 @@ describe('CallMcpToolUseCase', () => {
 
     const result = await useCase.execute({
       agentId: 'agent-1',
+      tokenId: 'token-1',
       toolName: 'pgdemo__query',
       arguments: arguments_,
     });
@@ -80,10 +81,13 @@ describe('CallMcpToolUseCase', () => {
     expect(auditWriter.events).toEqual([
       {
         agentId: 'agent-1',
+        tokenId: 'token-1',
         serverPrefix: 'pgdemo',
         toolName: 'pgdemo__query',
         decision: 'allow',
         outcome: 'success',
+        reason: 'Tool call succeeded',
+        latencyMs: expect.any(Number),
       },
     ]);
   });
@@ -96,6 +100,7 @@ describe('CallMcpToolUseCase', () => {
     await expect(
       useCase.execute({
         agentId: 'agent-1',
+        tokenId: 'token-1',
         toolName: 'other__query',
         arguments: {},
       }),
@@ -106,6 +111,8 @@ describe('CallMcpToolUseCase', () => {
       toolName: 'other__query',
       decision: 'deny',
       outcome: 'failure',
+      reason: 'Unknown upstream tool',
+      latencyMs: expect.any(Number),
     });
   });
 
@@ -119,6 +126,7 @@ describe('CallMcpToolUseCase', () => {
     await expect(
       useCase.execute({
         agentId: 'agent-1',
+        tokenId: 'token-1',
         toolName: 'pgdemo__query',
         arguments: {},
       }),
@@ -127,6 +135,8 @@ describe('CallMcpToolUseCase', () => {
     expect(auditWriter.events[0]).toMatchObject({
       decision: 'allow',
       outcome: 'failure',
+      reason: 'Upstream tool call failed',
+      latencyMs: expect.any(Number),
     });
   });
 
@@ -141,6 +151,7 @@ describe('CallMcpToolUseCase', () => {
 
     await useCase.execute({
       agentId: 'agent-1',
+      tokenId: 'token-1',
       toolName: 'pgdemo__query',
       arguments: {},
     });

@@ -4,6 +4,7 @@ import type { AgentTokenLookupRepository } from './ports/identity.repository';
 
 export interface AuthenticatedAgent {
   readonly agentId: string;
+  readonly tokenId: string;
 }
 
 export class AgentTokenAuthenticator {
@@ -29,7 +30,7 @@ export class AgentTokenAuthenticator {
       return undefined;
     }
 
-    return { agentId: tokenRecord.userId };
+    return { agentId: tokenRecord.userId, tokenId: tokenRecord.tokenId };
   }
 }
 

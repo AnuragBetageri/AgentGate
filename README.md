@@ -62,6 +62,23 @@ The demo PostgreSQL MCP server can be registered as a stdio upstream using comma
 `process.execPath`), arguments `["--import","tsx","apps/demo-mcp-postgres/src/main.ts"]`, and an
 encrypted `AG_DATABASE_URL` credential.
 
+Policies can require approval from a role that is marked as eligible to approve. When a tool call
+requires approval, the gateway creates a numbered request and returns its number to the agent.
+Approvers with the required effective role review pending requests at `GET /api/v1/approvals` and
+decide with `POST /api/v1/approvals/:requestNumber/decision`, sending `{"decision":"APPROVE"}` or
+`{"decision":"DENY"}` with a required comment. Request arguments are not stored; the request is
+bound to the requester, tool name, and a SHA-256 hash of canonicalized arguments. Pending requests
+expire after 30 minutes. Retrying the identical tool call after approval consumes the approval once;
+replays are denied.
+
+Admins can search audit events at `GET /api/v1/audit` using `userId`, `toolName`, `decision`,
+`from`, and `to` query parameters. Results are ordered newest first and paged with the returned
+`nextCursor` (default limit 50, maximum 100). Audit records include the user and token, tool,
+decision, outcome, reason, latency, and timestamp; tool arguments and results are not stored.
+The database enforces append-only behavior. `GET /api/v1/dashboard` returns calls and denials
+today, pending approvals, active users, top tools, and recent activity. Both endpoints are
+restricted to console admins.
+
 ## Verification
 
 ```sh

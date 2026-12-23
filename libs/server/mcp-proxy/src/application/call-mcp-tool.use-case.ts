@@ -1,10 +1,12 @@
 import type { AuditEvent } from '@agentgate/server-audit';
 import { AuditWriter } from '@agentgate/server-audit';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { performance } from 'node:perf_hooks';
 import { McpToolRegistry } from './ports/mcp-tool-registry';
 
 export interface CallMcpToolInput {
   readonly agentId: string;
+  readonly tokenId: string;
   readonly toolName: string;
   readonly arguments: Record<string, unknown>;
 }
@@ -23,6 +25,7 @@ export class CallMcpToolUseCase {
   ) {}
 
   async execute(input: CallMcpToolInput): Promise<CallToolResult> {
+    const startedAt = performance.now();
     const qualified = splitQualifiedToolName(input.toolName);
     const match = qualified
       ? await this.registry.findEnabledTool(qualified.prefix, qualified.toolName)
@@ -31,10 +34,13 @@ export class CallMcpToolUseCase {
       const serverPrefix = qualified?.prefix ?? 'unknown';
       await this.auditWriter.write({
         agentId: input.agentId,
+        tokenId: input.tokenId,
         serverPrefix,
         toolName: input.toolName,
         decision: 'deny',
         outcome: 'failure',
+        reason: 'Unknown upstream tool',
+        latencyMs: elapsedMilliseconds(startedAt),
       });
       throw new UnknownUpstreamToolError(input.toolName);
     }
@@ -44,7 +50,14 @@ export class CallMcpToolUseCase {
     try {
       upstream = await this.registry.connect(match.server.id);
     } catch (error) {
-      await this.writeAudit(input, match.server.prefix, decision, 'failure');
+      await this.writeAudit(
+        input,
+        match.server.prefix,
+        decision,
+        'failure',
+        'Upstream connection failed',
+        startedAt,
+      );
       throw error;
     }
 
@@ -53,7 +66,14 @@ export class CallMcpToolUseCase {
       try {
         result = await upstream.callTool(match.tool.name, input.arguments);
       } catch (error) {
-        await this.writeAudit(input, match.server.prefix, decision, 'failure');
+        await this.writeAudit(
+          input,
+          match.server.prefix,
+          decision,
+          'failure',
+          'Upstream tool call failed',
+          startedAt,
+        );
         throw error;
       }
 
@@ -62,6 +82,8 @@ export class CallMcpToolUseCase {
         match.server.prefix,
         decision,
         result.isError === true ? 'failure' : 'success',
+        result.isError === true ? 'Upstream returned an MCP error' : 'Tool call succeeded',
+        startedAt,
       );
       return result;
     } finally {
@@ -74,15 +96,24 @@ export class CallMcpToolUseCase {
     serverPrefix: string,
     decision: AuditEvent['decision'],
     outcome: AuditEvent['outcome'],
+    reason: string,
+    startedAt: number,
   ): Promise<void> {
     return this.auditWriter.write({
       agentId: input.agentId,
+      tokenId: input.tokenId,
       serverPrefix,
       toolName: input.toolName,
       decision,
       outcome,
+      reason,
+      latencyMs: elapsedMilliseconds(startedAt),
     });
   }
+}
+
+function elapsedMilliseconds(startedAt: number): number {
+  return Math.max(0, Math.round(performance.now() - startedAt));
 }
 
 export function splitQualifiedToolName(

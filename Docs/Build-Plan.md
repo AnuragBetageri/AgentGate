@@ -89,21 +89,31 @@ Goal: prove the riskiest path end to end before going deep anywhere.
 - ✅ Authenticated API + MCP integration covers HTTP and stdio upstreams, discovery, enablement, policy-filtered visibility, forwarding, and credentials not appearing in API responses.
 - ✅ Two HTTP MCP upstreams with overlapping tool names are aggregated under distinct prefixes.
 
-## Phase 5: Approval workflow ⬜ (core feature 6)
+## Phase 5: Approval workflow ✅ (core feature 6)
 
 - `APPROVAL_REQUIRED` → create a `PENDING` request (args hash, required approver role) and tell the agent its number.
 - Approvers with the required role approve or deny with a comment. **No self-approval** (domain rule + DB `CHECK`). Decided atomically: first decision wins.
 - Retry with the same tool and the same args runs **once** and the request is marked `USED`. Undecided requests expire after 30 minutes.
 
-**Exit criteria:** domain tests for every state transition. A concurrency integration test where two approvers decide at the same time and exactly one wins. Gateway tests covering pending → approved → retry → used, and retrying twice is denied.
+**Completed (2026-12-23):** Added persistent, numbered approval requests bound to the requester, qualified tool, approver role, and a SHA-256 hash of canonicalized arguments; raw arguments are not stored. Eligible approvers can list their pending requests and approve or deny them with a required comment. Self-approval is rejected in the domain and by a database constraint. Decisions lock the request and atomically transition only pending requests, so the first decision wins. The gateway reports pending request numbers, permits one identical retry after approval, marks it `USED` before forwarding, and rejects replays. Pending requests expire after 30 minutes.
 
-## Phase 6: Audit logs & dashboard API ⬜ (core features 7 + 8)
+**Exit criteria (all verified):**
+- ✅ Domain tests cover approval, denial, self-approval, repeated decisions, expiration, exact-match use, and replay rejection.
+- ✅ PostgreSQL integration tests verify persistence, role authorization, the no-self-approval constraint, single-use retries, and concurrent decisions where exactly one wins.
+- ✅ MCP/API integration covers pending request creation, the approver inbox, approve-with-comment, identical retry, and rejection of a repeated call.
+
+## Phase 6: Audit logs & dashboard API ✅ (core features 7 + 8)
 
 - Every outcome is audited (ALLOW, DENY, APPROVAL_REQUIRED, upstream error) with user, token, tool, decision, reason and latency. Append-only.
 - Search and filter (user, tool, decision, date range) with keyset pagination.
 - Dashboard stats: calls today, denials today, pending approvals, active users, top tools, recent activity.
 
-**Exit criteria:** integration tests prove the app DB role cannot update or delete audit rows. The search filters and pagination are tested. The stats queries are tested against seeded data.
+**Completed (2026-12-23):** Audit events now record the user and token, qualified tool, decision, outcome, reason, latency, and timestamp without storing tool arguments or results. PostgreSQL rejects row updates, deletes, and truncates to keep the event log append-only. Admin-only `GET /api/v1/audit` supports user, tool, decision, and date filters with descending keyset pagination; `GET /api/v1/dashboard` returns calls and denials today, pending approvals, active users, top tools, and recent activity.
+
+**Exit criteria (all verified):**
+- ✅ PostgreSQL integration tests verify audit rows reject update and delete operations.
+- ✅ Search filters and keyset pagination are covered by repository and API integration tests.
+- ✅ Dashboard aggregates and recent activity are tested against seeded data.
 
 ## Phase 7: Console screens ⬜
 
@@ -139,3 +149,5 @@ Security review (OWASP checklist via `security-and-hardening`), error and empty 
 | 2026-12-22 | **Phase 1 complete.** Added the `mcp-proxy` and `audit` modules, timing-safe seeded bearer-token auth, stdio MCP forwarding with tool prefixes, persisted audit events and a real-client/Testcontainers integration test. Added the explicit `nx run db:migrate` command; migrations are not run automatically during server startup. |
 | 2026-12-22 | **Phase 3 complete.** Seeded the six roles and access matrix; added recursive role evaluation, cycle protection, the pure policy engine, admin role/permission endpoints, LISTEN/NOTIFY policy-cache invalidation, and gateway tool filtering/enforcement. Added table-driven role tests and PostgreSQL/MCP integration coverage. |
 | 2026-12-23 | **Phase 4 complete.** Added the MCP server/tool registry, AES-256-GCM credentials, admin management/discovery APIs, HTTP and stdio connectors, and registry-backed gateway aggregation. Verified with crypto, PostgreSQL, admin API, and multi-upstream MCP integration tests. |
+| 2026-12-23 | **Phase 5 complete.** Added role-qualified approval requests, an approver inbox and decision API, atomic first-wins decisions, self-approval safeguards, canonical argument hashes, 30-minute pending expiry, and one-time gateway retries. Verified with domain, PostgreSQL concurrency, and MCP/API integration tests. |
+| 2026-12-23 | **Phase 6 complete.** Added audit attribution, reasons and latency; append-only database protection; admin audit search with filters and keyset pagination; and dashboard aggregates. Verified with unit, PostgreSQL and server integration tests. |
