@@ -54,6 +54,7 @@ interface AgentTokenRow extends QueryResultRow {
 }
 
 interface AgentTokenStatusRow extends QueryResultRow {
+  id: string;
   user_id: string;
   user_is_active: boolean;
   expires_at: Date;
@@ -310,7 +311,7 @@ export class PostgresIdentityRepository
 
   async findAgentTokenByHash(tokenHash: string): Promise<AgentTokenStatus | undefined> {
     const result = await this.pool.query<AgentTokenStatusRow>(
-      `SELECT t.user_id, u.is_active AS user_is_active, t.expires_at, t.revoked_at
+      `SELECT t.id, t.user_id, u.is_active AS user_is_active, t.expires_at, t.revoked_at
        FROM agent_tokens t
        JOIN users u ON u.id = t.user_id
        WHERE t.token_hash = $1`,
@@ -319,6 +320,7 @@ export class PostgresIdentityRepository
     const row = result.rows[0];
     return row
       ? {
+          tokenId: row.id,
           userId: row.user_id,
           userIsActive: row.user_is_active,
           expiresAt: row.expires_at,

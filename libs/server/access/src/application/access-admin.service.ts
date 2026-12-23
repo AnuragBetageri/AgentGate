@@ -24,7 +24,10 @@ export class InvalidRoleExpiryError extends AccessError {
 
 export class InvalidApprovalPolicyError extends AccessError {
   constructor() {
-    super('Only approval policies may specify an approver role', 'ACCESS_INVALID_APPROVAL_POLICY');
+    super(
+      'Approval policies require an approver role; other policies must not specify one',
+      'ACCESS_INVALID_APPROVAL_POLICY',
+    );
   }
 }
 
@@ -49,7 +52,7 @@ export class AccessAdminService {
   }
 
   async createPermission(permission: CreateAccessPermission): Promise<AccessPermission> {
-    if (permission.effect !== 'APPROVAL_REQUIRED' && permission.approverRole !== undefined) {
+    if ((permission.effect === 'APPROVAL_REQUIRED') !== (permission.approverRole !== undefined)) {
       throw new InvalidApprovalPolicyError();
     }
     const id = await this.repository.createPermission(permission);

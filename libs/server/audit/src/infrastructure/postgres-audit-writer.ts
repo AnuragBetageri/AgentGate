@@ -12,9 +12,19 @@ export class PostgresAuditWriter extends AuditWriter {
 
   async write(event: AuditEvent): Promise<void> {
     await this.pool.query(
-      `INSERT INTO audit_events (agent_id, server_prefix, tool_name, decision, outcome)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [event.agentId, event.serverPrefix, event.toolName, event.decision, event.outcome],
+      `INSERT INTO audit_events
+         (agent_id, token_id, server_prefix, tool_name, decision, outcome, reason, latency_ms)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        event.agentId,
+        event.tokenId,
+        event.serverPrefix,
+        event.toolName,
+        event.decision,
+        event.outcome,
+        event.reason,
+        event.latencyMs,
+      ],
     );
   }
 }

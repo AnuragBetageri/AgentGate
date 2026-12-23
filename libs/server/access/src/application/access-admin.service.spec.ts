@@ -2,6 +2,7 @@ import type { Clock } from '@agentgate/shared-util';
 import {
   AccessAdminService,
   AccessTargetNotFoundError,
+  InvalidApprovalPolicyError,
   InvalidRoleExpiryError,
 } from './access-admin.service';
 import type {
@@ -97,5 +98,29 @@ describe('AccessAdminService', () => {
         rules: [],
       }),
     ).rejects.toBeInstanceOf(AccessTargetNotFoundError);
+  });
+
+  it('rejects APPROVAL_REQUIRED policies without an approver role and non-approval policies with one', async () => {
+    const repository = new InMemoryAccessRepository();
+    const service = new AccessAdminService(repository, new FixedClock(now));
+
+    await expect(
+      service.createPermission({
+        role: 'DEVELOPER',
+        toolPattern: 'pgdemo__query',
+        effect: 'APPROVAL_REQUIRED',
+        rules: [],
+      }),
+    ).rejects.toBeInstanceOf(InvalidApprovalPolicyError);
+
+    await expect(
+      service.createPermission({
+        role: 'DEVELOPER',
+        toolPattern: 'pgdemo__query',
+        effect: 'ALLOW',
+        approverRole: 'DEVELOPER',
+        rules: [],
+      }),
+    ).rejects.toBeInstanceOf(InvalidApprovalPolicyError);
   });
 });

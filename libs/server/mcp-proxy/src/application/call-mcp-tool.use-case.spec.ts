@@ -1,5 +1,6 @@
 import type { AuditEvent } from '@agentgate/server-audit';
 import { AuditWriter } from '@agentgate/server-audit';
+import type { ApprovalService } from '@agentgate/server-approval';
 import type { AccessPolicyService } from '@agentgate/server-access';
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { EnabledRegistryTool, RegistryMcpClient } from '@agentgate/server-registry';
@@ -67,15 +68,24 @@ function allowPolicy(): AccessPolicyService {
   } as unknown as AccessPolicyService;
 }
 
+function unusedApprovals(): ApprovalService {
+  return {
+    resolveToolCall: vi.fn(async () => {
+      throw new Error('ApprovalService should not be called');
+    }),
+  } as unknown as ApprovalService;
+}
+
 describe('CallMcpToolUseCase', () => {
   it('resolves a prefixed enabled tool, forwards arguments, and records the successful audit event', async () => {
     const registry = new TestMcpToolRegistry();
     const auditWriter = new TestAuditWriter();
-    const useCase = new CallMcpToolUseCase(registry, auditWriter, allowPolicy());
+    const useCase = new CallMcpToolUseCase(registry, auditWriter, allowPolicy(), unusedApprovals());
     const arguments_ = { sql: 'SELECT 1' };
 
     const result = await useCase.execute({
       agentId: 'agent-1',
+      tokenId: 'token-1',
       toolName: 'pgdemo__query',
       arguments: arguments_,
     });
@@ -88,10 +98,13 @@ describe('CallMcpToolUseCase', () => {
     expect(auditWriter.events).toEqual([
       {
         agentId: 'agent-1',
+        tokenId: 'token-1',
         serverPrefix: 'pgdemo',
         toolName: 'pgdemo__query',
         decision: 'allow',
         outcome: 'success',
+        reason: 'Tool call succeeded',
+        latencyMs: expect.any(Number),
       },
     ]);
   });
@@ -103,10 +116,11 @@ describe('CallMcpToolUseCase', () => {
       evaluate: vi.fn(async () => ({ effect: 'DENY' as const, reason: 'Role cannot query prod' })),
       isToolVisible: vi.fn(async () => false),
     } as unknown as AccessPolicyService;
-    const useCase = new CallMcpToolUseCase(registry, auditWriter, accessPolicy);
+    const useCase = new CallMcpToolUseCase(registry, auditWriter, accessPolicy, unusedApprovals());
 
     const result = await useCase.execute({
       agentId: 'agent-1',
+      tokenId: 'token-1',
       toolName: 'pgdemo__query',
       arguments: { sql: 'SELECT 1' },
     });
@@ -116,18 +130,19 @@ describe('CallMcpToolUseCase', () => {
       isError: true,
     });
     expect(registry.connect).not.toHaveBeenCalled();
-    expect(auditWriter.events).toEqual([
-      {
-        agentId: 'agent-1',
-        serverPrefix: 'pgdemo',
-        toolName: 'pgdemo__query',
-        decision: 'deny',
-        outcome: 'failure',
-      },
-    ]);
+    expect(auditWriter.events[0]).toMatchObject({
+      agentId: 'agent-1',
+      tokenId: 'token-1',
+      serverPrefix: 'pgdemo',
+      toolName: 'pgdemo__query',
+      decision: 'deny',
+      outcome: 'failure',
+      reason: 'Role cannot query prod',
+      latencyMs: expect.any(Number),
+    });
   });
 
-  it('blocks calls requiring approval and audits the denial without connecting upstream', async () => {
+  it('creates a pending approval request and audits approval_required without connecting upstream', async () => {
     const registry = new TestMcpToolRegistry();
     const auditWriter = new TestAuditWriter();
     const accessPolicy = {
@@ -138,30 +153,46 @@ describe('CallMcpToolUseCase', () => {
       })),
       isToolVisible: vi.fn(async () => true),
     } as unknown as AccessPolicyService;
-    const useCase = new CallMcpToolUseCase(registry, auditWriter, accessPolicy);
+    const approvals = {
+      resolveToolCall: vi.fn(async () => ({
+        status: 'PENDING' as const,
+        request: {
+          requestNumber: 17,
+          approverRole: 'DBA',
+          expiresAt: new Date('2026-12-27T12:30:00.000Z'),
+        },
+      })),
+    } as unknown as ApprovalService;
+    const useCase = new CallMcpToolUseCase(registry, auditWriter, accessPolicy, approvals);
 
     const result = await useCase.execute({
       agentId: 'agent-1',
+      tokenId: 'token-1',
       toolName: 'pgdemo__query',
       arguments: { sql: 'DELETE FROM orders' },
     });
 
     expect(result).toMatchObject({
       isError: true,
-      content: [{ type: 'text', text: expect.stringContaining('Approval required from DBA') }],
+      content: [{ type: 'text', text: expect.stringContaining('#17 is pending for role DBA') }],
     });
     expect(registry.connect).not.toHaveBeenCalled();
-    expect(auditWriter.events[0]).toMatchObject({ decision: 'deny', outcome: 'failure' });
+    expect(auditWriter.events[0]).toMatchObject({
+      decision: 'approval_required',
+      outcome: 'pending',
+      reason: 'Destructive SQL',
+    });
   });
 
   it('denies a tool outside the enabled registry and audits the denial', async () => {
     const registry = new TestMcpToolRegistry();
     const auditWriter = new TestAuditWriter();
-    const useCase = new CallMcpToolUseCase(registry, auditWriter, allowPolicy());
+    const useCase = new CallMcpToolUseCase(registry, auditWriter, allowPolicy(), unusedApprovals());
 
     await expect(
       useCase.execute({
         agentId: 'agent-1',
+        tokenId: 'token-1',
         toolName: 'other__query',
         arguments: {},
       }),
@@ -172,6 +203,8 @@ describe('CallMcpToolUseCase', () => {
       toolName: 'other__query',
       decision: 'deny',
       outcome: 'failure',
+      reason: 'Unknown upstream tool',
+      latencyMs: expect.any(Number),
     });
   });
 
@@ -180,11 +213,12 @@ describe('CallMcpToolUseCase', () => {
     const failure = new Error('upstream unavailable');
     registry.callTool.mockRejectedValue(failure);
     const auditWriter = new TestAuditWriter();
-    const useCase = new CallMcpToolUseCase(registry, auditWriter, allowPolicy());
+    const useCase = new CallMcpToolUseCase(registry, auditWriter, allowPolicy(), unusedApprovals());
 
     await expect(
       useCase.execute({
         agentId: 'agent-1',
+        tokenId: 'token-1',
         toolName: 'pgdemo__query',
         arguments: {},
       }),
@@ -193,6 +227,8 @@ describe('CallMcpToolUseCase', () => {
     expect(auditWriter.events[0]).toMatchObject({
       decision: 'allow',
       outcome: 'failure',
+      reason: 'Upstream tool call failed',
+      latencyMs: expect.any(Number),
     });
   });
 
@@ -202,11 +238,12 @@ describe('CallMcpToolUseCase', () => {
     registry.callTool.mockRejectedValue(upstreamFailure);
     const auditWriter = new TestAuditWriter();
     vi.spyOn(auditWriter, 'write').mockRejectedValue(new Error('audit DB down'));
-    const useCase = new CallMcpToolUseCase(registry, auditWriter, allowPolicy());
+    const useCase = new CallMcpToolUseCase(registry, auditWriter, allowPolicy(), unusedApprovals());
 
     await expect(
       useCase.execute({
         agentId: 'agent-1',
+        tokenId: 'token-1',
         toolName: 'pgdemo__query',
         arguments: {},
       }),
@@ -220,10 +257,11 @@ describe('CallMcpToolUseCase', () => {
       isError: true,
     });
     const auditWriter = new TestAuditWriter();
-    const useCase = new CallMcpToolUseCase(registry, auditWriter, allowPolicy());
+    const useCase = new CallMcpToolUseCase(registry, auditWriter, allowPolicy(), unusedApprovals());
 
     await useCase.execute({
       agentId: 'agent-1',
+      tokenId: 'token-1',
       toolName: 'pgdemo__query',
       arguments: {},
     });

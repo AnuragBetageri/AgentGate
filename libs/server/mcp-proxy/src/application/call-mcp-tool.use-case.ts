@@ -1,11 +1,14 @@
 import type { AuditEvent } from '@agentgate/server-audit';
 import { AuditWriter } from '@agentgate/server-audit';
+import type { ApprovalService } from '@agentgate/server-approval';
 import type { AccessPolicyService } from '@agentgate/server-access';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { performance } from 'node:perf_hooks';
 import { McpToolRegistry } from './ports/mcp-tool-registry';
 
 export interface CallMcpToolInput {
   readonly agentId: string;
+  readonly tokenId: string;
   readonly toolName: string;
   readonly arguments: Record<string, unknown>;
 }
@@ -22,26 +25,57 @@ export class CallMcpToolUseCase {
     private readonly registry: McpToolRegistry,
     private readonly auditWriter: AuditWriter,
     private readonly accessPolicy: AccessPolicyService,
+    private readonly approvals: ApprovalService,
   ) {}
 
   async execute(input: CallMcpToolInput): Promise<CallToolResult> {
+    const startedAt = performance.now();
+    const qualified = splitQualifiedToolName(input.toolName);
     const decision = await this.accessPolicy.evaluate(
       input.agentId,
       input.toolName,
       input.arguments,
     );
-    const qualified = splitQualifiedToolName(input.toolName);
-    if (decision.effect !== 'ALLOW') {
+    if (decision.effect === 'DENY') {
       const serverPrefix = qualified?.prefix ?? 'unknown';
-      const message =
-        decision.effect === 'APPROVAL_REQUIRED'
-          ? `Approval required${decision.approverRole ? ` from ${decision.approverRole}` : ''}: ${decision.reason}. The approval workflow is not enabled yet.`
-          : `Denied by AgentGate: ${decision.reason}.`;
-      await this.writeAudit(input, serverPrefix, 'deny', 'failure');
+      await this.writeAudit(input, serverPrefix, 'deny', 'failure', decision.reason, startedAt);
       return {
-        content: [{ type: 'text', text: message }],
+        content: [{ type: 'text', text: `Denied by AgentGate: ${decision.reason}.` }],
         isError: true,
       };
+    }
+
+    if (decision.effect === 'APPROVAL_REQUIRED') {
+      if (!decision.approverRole) {
+        throw new Error(`Approval policy for ${input.toolName} has no approver role`);
+      }
+      const approval = await this.approvals.resolveToolCall(
+        input.agentId,
+        input.toolName,
+        input.arguments,
+        decision.approverRole,
+      );
+      if (approval.status !== 'CONSUMED') {
+        const serverPrefix = qualified?.prefix ?? 'unknown';
+        const denied = approval.status === 'DENIED' || approval.status === 'USED';
+        await this.writeAudit(
+          input,
+          serverPrefix,
+          'approval_required',
+          denied ? 'failure' : 'pending',
+          approval.status === 'PENDING'
+            ? decision.reason
+            : `Approval request ${approval.status.toLowerCase()}`,
+          startedAt,
+        );
+        const message =
+          approval.status === 'PENDING'
+            ? `Approval request #${approval.request.requestNumber} is pending for role ${approval.request.approverRole} until ${approval.request.expiresAt.toISOString()}.`
+            : approval.status === 'DENIED'
+              ? `Approval request #${approval.request.requestNumber} was denied.`
+              : `Approval request #${approval.request.requestNumber} has already been used.`;
+        return { content: [{ type: 'text', text: message }], isError: true };
+      }
     }
 
     const match = qualified
@@ -49,7 +83,14 @@ export class CallMcpToolUseCase {
       : undefined;
     if (!qualified || !match) {
       const serverPrefix = qualified?.prefix ?? 'unknown';
-      await this.writeAudit(input, serverPrefix, 'deny', 'failure');
+      await this.writeAudit(
+        input,
+        serverPrefix,
+        'deny',
+        'failure',
+        'Unknown upstream tool',
+        startedAt,
+      );
       throw new UnknownUpstreamToolError(input.toolName);
     }
 
@@ -58,7 +99,14 @@ export class CallMcpToolUseCase {
     try {
       upstream = await this.registry.connect(match.server.id);
     } catch (error) {
-      await this.tryWriteAudit(input, match.server.prefix, auditDecision, 'failure');
+      await this.tryWriteAudit(
+        input,
+        match.server.prefix,
+        auditDecision,
+        'failure',
+        'Upstream connection failed',
+        startedAt,
+      );
       throw error;
     }
 
@@ -67,7 +115,14 @@ export class CallMcpToolUseCase {
       try {
         result = await upstream.callTool(match.tool.name, input.arguments);
       } catch (error) {
-        await this.tryWriteAudit(input, match.server.prefix, auditDecision, 'failure');
+        await this.tryWriteAudit(
+          input,
+          match.server.prefix,
+          auditDecision,
+          'failure',
+          'Upstream tool call failed',
+          startedAt,
+        );
         throw error;
       }
 
@@ -76,6 +131,8 @@ export class CallMcpToolUseCase {
         match.server.prefix,
         auditDecision,
         result.isError === true ? 'failure' : 'success',
+        result.isError === true ? 'Upstream returned an MCP error' : 'Tool call succeeded',
+        startedAt,
       );
       return result;
     } finally {
@@ -88,13 +145,18 @@ export class CallMcpToolUseCase {
     serverPrefix: string,
     decision: AuditEvent['decision'],
     outcome: AuditEvent['outcome'],
+    reason: string,
+    startedAt: number,
   ): Promise<void> {
     return this.auditWriter.write({
       agentId: input.agentId,
+      tokenId: input.tokenId,
       serverPrefix,
       toolName: input.toolName,
       decision,
       outcome,
+      reason,
+      latencyMs: elapsedMilliseconds(startedAt),
     });
   }
 
@@ -103,13 +165,19 @@ export class CallMcpToolUseCase {
     serverPrefix: string,
     decision: AuditEvent['decision'],
     outcome: AuditEvent['outcome'],
+    reason: string,
+    startedAt: number,
   ): Promise<void> {
     try {
-      await this.writeAudit(input, serverPrefix, decision, outcome);
+      await this.writeAudit(input, serverPrefix, decision, outcome, reason, startedAt);
     } catch {
       // Preserve the original upstream error when auditing the failure also fails.
     }
   }
+}
+
+function elapsedMilliseconds(startedAt: number): number {
+  return Math.max(0, Math.round(performance.now() - startedAt));
 }
 
 export function splitQualifiedToolName(

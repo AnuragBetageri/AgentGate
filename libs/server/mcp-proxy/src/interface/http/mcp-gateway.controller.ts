@@ -32,9 +32,11 @@ export class McpGatewayController {
 
     const server = createMcpGatewayServer(
       agent.agentId,
+      agent.tokenId,
       this.dependencies.registry,
       this.dependencies.auditWriter,
       this.dependencies.accessPolicy,
+      this.dependencies.approvals,
     );
     const transport = new StreamableHTTPServerTransport();
 
