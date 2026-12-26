@@ -40,7 +40,9 @@ Console JWTs use `AG_JWT_SECRET`. The first admin is created once through the bo
 admins then create users and each user manages personal agent tokens. The gateway validates those
 tokens against PostgreSQL and exposes the demo upstream tools as `pgdemo__list_tables` and
 `pgdemo__query`; only SHA-256 token digests are stored. Tool-call outcomes are recorded in
-`audit_events`. The gateway starts the demo upstream as a separate stdio MCP process.
+`audit_events`. The gateway starts the demo upstream as a separate stdio MCP process using
+`AG_DEMO_DATABASE_URL` (configured separately for the isolated `agentgate_demo` database and the
+read-only `demo_reader` role).
 `server` is the single backend: console REST (`/api/v1`) and the agent MCP endpoint (`/mcp`)
 are feature modules in the same process. Its liveness endpoint is `http://localhost:3000/healthz`.
 The access migration seeds six roles and the initial role matrix. Console admins can inspect

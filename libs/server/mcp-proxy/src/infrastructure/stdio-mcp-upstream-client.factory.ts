@@ -23,7 +23,7 @@ export class StdioMcpUpstreamClientFactory extends McpUpstreamClientFactory {
       args: [...this.options.args],
       cwd: this.options.cwd,
       env: {
-        AG_DATABASE_URL: this.options.databaseUrl,
+        AG_DEMO_DATABASE_URL: this.options.databaseUrl,
         AG_DEMO_TRANSPORT: 'stdio',
         AG_LOG_LEVEL: 'silent',
       },

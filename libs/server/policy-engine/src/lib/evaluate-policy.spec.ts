@@ -380,4 +380,122 @@ describe('evaluatePolicy', () => {
       }),
     ).toBe(true);
   });
+
+  it('denies a missing or non-string SQL argument even when an ALLOW rule lists destructive statements', () => {
+    const permissions: readonly PolicyPermission[] = [
+      {
+        role: 'WRITER',
+        toolPattern: 'pgprod__query',
+        effect: 'ALLOW',
+        rules: [{ argument: 'sql', operator: 'SQL_STATEMENT_IN', value: ['UPDATE'] }],
+      },
+    ];
+
+    expect(
+      evaluatePolicy({
+        roles: ['WRITER'],
+        toolName: 'pgprod__query',
+        arguments: {},
+        permissions,
+      }),
+    ).toMatchObject({ effect: 'DENY' });
+
+    expect(
+      evaluatePolicy({
+        roles: ['WRITER'],
+        toolName: 'pgprod__query',
+        arguments: { sql: 123 },
+        permissions,
+      }),
+    ).toMatchObject({ effect: 'DENY' });
+  });
+
+  it('denies SQL comment tokens inside string literals hiding a second destructive statement', () => {
+    expect(
+      evaluatePolicy({
+        roles: ['INTERN'],
+        toolName: 'pgstaging__query',
+        arguments: { sql: "SELECT '--'; DROP TABLE users" },
+        permissions: roleMatrix,
+      }),
+    ).toMatchObject({ effect: 'DENY' });
+
+    expect(
+      evaluatePolicy({
+        roles: ['DBA'],
+        toolName: 'pgprod__query',
+        arguments: { sql: "SELECT '--'; DROP TABLE users" },
+        permissions: roleMatrix,
+      }),
+    ).toMatchObject({ effect: 'APPROVAL_REQUIRED', approverRole: 'DBA' });
+  });
+
+  it('allows a single SELECT whose string literal contains comment-like characters', () => {
+    expect(
+      evaluatePolicy({
+        roles: ['INTERN'],
+        toolName: 'pgstaging__query',
+        arguments: { sql: "SELECT 'hello -- not a comment'" },
+        permissions: roleMatrix,
+      }),
+    ).toMatchObject({ effect: 'ALLOW' });
+  });
+
+  it('denies multi-statement SQL even when every statement is SELECT', () => {
+    expect(
+      evaluatePolicy({
+        roles: ['INTERN'],
+        toolName: 'pgstaging__query',
+        arguments: { sql: 'SELECT 1; SELECT 2' },
+        permissions: roleMatrix,
+      }),
+    ).toMatchObject({ effect: 'DENY' });
+  });
+
+  it('fails closed on unparseable SQL syntax', () => {
+    expect(
+      evaluatePolicy({
+        roles: ['INTERN'],
+        toolName: 'pgstaging__query',
+        arguments: { sql: 'DO $$ BEGIN PERFORM 1; END $$' },
+        permissions: roleMatrix,
+      }),
+    ).toMatchObject({ effect: 'DENY' });
+
+    expect(
+      evaluatePolicy({
+        roles: ['DBA'],
+        toolName: 'pgprod__query',
+        arguments: { sql: 'SELECT FROM (((broken' },
+        permissions: roleMatrix,
+      }),
+    ).toMatchObject({ effect: 'APPROVAL_REQUIRED', approverRole: 'DBA' });
+  });
+
+  it('prevents unparseable destructive SQL (COPY, EXPLAIN ANALYZE, DO) from bypassing DENY/APPROVAL_REQUIRED over unconditional ALLOW', () => {
+    const denyPermissions: readonly PolicyPermission[] = [
+      { role: 'POWER_USER', toolPattern: 'pgprod__query', effect: 'ALLOW' },
+      {
+        role: 'POWER_USER',
+        toolPattern: 'pgprod__query',
+        effect: 'DENY',
+        rules: [{ argument: 'sql', operator: 'SQL_STATEMENT_IN', value: ['COPY', 'DELETE'] }],
+      },
+    ];
+
+    for (const sql of [
+      'COPY users TO STDOUT',
+      'EXPLAIN ANALYZE DELETE FROM users',
+      'DO $$ BEGIN DELETE FROM users; END $$',
+    ]) {
+      expect(
+        evaluatePolicy({
+          roles: ['POWER_USER'],
+          toolName: 'pgprod__query',
+          arguments: { sql },
+          permissions: denyPermissions,
+        }),
+      ).toMatchObject({ effect: 'DENY' });
+    }
+  });
 });

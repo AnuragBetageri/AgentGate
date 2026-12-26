@@ -36,9 +36,11 @@ describe('MCP gateway integration', () => {
 
     previousEnvironment = {
       AG_DATABASE_URL: process.env['AG_DATABASE_URL'],
+      AG_DEMO_DATABASE_URL: process.env['AG_DEMO_DATABASE_URL'],
       AG_JWT_SECRET: process.env['AG_JWT_SECRET'],
     };
     process.env['AG_DATABASE_URL'] = container.getConnectionUri();
+    process.env['AG_DEMO_DATABASE_URL'] = container.getConnectionUri();
     process.env['AG_JWT_SECRET'] = jwtSecret;
 
     const adminHash = await new Argon2PasswordHasher().hash(adminPassword);

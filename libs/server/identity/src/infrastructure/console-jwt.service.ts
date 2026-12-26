@@ -1,18 +1,19 @@
 import { errors, jwtVerify, SignJWT } from 'jose';
+import {
+  ConsoleTokenService,
+  type ConsoleJwtClaims,
+} from '../application/ports/identity.repository';
 
-export interface ConsoleJwtClaims {
-  readonly userId: string;
-  readonly sessionId: string;
-  readonly expiresAt: Date;
-}
+export type { ConsoleJwtClaims } from '../application/ports/identity.repository';
 
 const ISSUER = 'agentgate';
 const AUDIENCE = 'agentgate-console';
 
-export class ConsoleJwtService {
+export class ConsoleJwtService extends ConsoleTokenService {
   private readonly key: Uint8Array;
 
   constructor(secret: string) {
+    super();
     if (Buffer.byteLength(secret, 'utf8') < 32) {
       throw new Error('AG_JWT_SECRET must contain at least 32 bytes');
     }

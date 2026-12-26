@@ -14,7 +14,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { IdentityApplicationService } from '../../application/identity-application.service';
+import { AgentTokenService } from '../../application/agent-token.service';
+import { ConsoleAuthService } from '../../application/console-auth.service';
+import { UserAdminService } from '../../application/user-admin.service';
 import { consoleRoles } from '../../domain/console-role';
 import { IdentityExceptionFilter } from './identity-exception.filter';
 import { ConsoleAuthGuard, type ConsoleRequest } from './console-auth.guard';
@@ -51,15 +53,13 @@ const createAgentTokenSchema = z.object({
 @Controller('auth')
 @UseFilters(IdentityExceptionFilter)
 export class IdentityAuthController {
-  constructor(
-    @Inject(IdentityApplicationService) private readonly identity: IdentityApplicationService,
-  ) {}
+  constructor(@Inject(ConsoleAuthService) private readonly auth: ConsoleAuthService) {}
 
   @Post('login')
   @HttpCode(200)
   login(@Body() body: unknown) {
     const input = parseBody(loginSchema, body);
-    return this.identity.login(input.email, input.password);
+    return this.auth.login(input.email, input.password);
   }
 
   @Get('me')
@@ -81,10 +81,12 @@ export class IdentityAuthController {
   @UseGuards(ConsoleAuthGuard)
   async changePassword(@Req() request: ConsoleRequest, @Body() body: unknown): Promise<void> {
     const input = parseBody(changePasswordSchema, body);
-    await this.identity.changePassword(
-      requireConsoleUser(request).id,
+    const user = requireConsoleUser(request);
+    await this.auth.changePassword(
+      user.id,
       input.currentPassword,
       input.newPassword,
+      user.sessionId,
     );
   }
 
@@ -92,7 +94,7 @@ export class IdentityAuthController {
   @HttpCode(204)
   @UseGuards(ConsoleAuthGuard)
   logout(@Req() request: ConsoleRequest): Promise<void> {
-    return this.identity.logout(requireConsoleUser(request).sessionId);
+    return this.auth.logout(requireConsoleUser(request).sessionId);
   }
 }
 
@@ -101,19 +103,17 @@ export class IdentityAuthController {
 @UseGuards(ConsoleAuthGuard, ConsoleRoleGuard, PasswordChangedGuard)
 @RequireConsoleRoles('admin')
 export class IdentityUsersController {
-  constructor(
-    @Inject(IdentityApplicationService) private readonly identity: IdentityApplicationService,
-  ) {}
+  constructor(@Inject(UserAdminService) private readonly users: UserAdminService) {}
 
   @Get()
   list() {
-    return this.identity.listUsers();
+    return this.users.listUsers();
   }
 
   @Post()
   create(@Body() body: unknown) {
     const input = parseBody(createUserSchema, body);
-    return this.identity.createUser(input.email, input.temporaryPassword, input.consoleRole);
+    return this.users.createUser(input.email, input.temporaryPassword, input.consoleRole);
   }
 
   @Patch(':id/status')
@@ -124,7 +124,7 @@ export class IdentityUsersController {
   ): Promise<{ isActive: boolean }> {
     const input = parseBody(userStatusSchema, body);
     const userId = parseBody(userIdSchema, rawUserId);
-    await this.identity.setUserActive(userId, input.isActive, requireConsoleUser(request).id);
+    await this.users.setUserActive(userId, input.isActive, requireConsoleUser(request).id);
     return input;
   }
 }
@@ -133,19 +133,17 @@ export class IdentityUsersController {
 @UseFilters(IdentityExceptionFilter)
 @UseGuards(ConsoleAuthGuard, PasswordChangedGuard)
 export class IdentityAgentTokensController {
-  constructor(
-    @Inject(IdentityApplicationService) private readonly identity: IdentityApplicationService,
-  ) {}
+  constructor(@Inject(AgentTokenService) private readonly tokens: AgentTokenService) {}
 
   @Get()
   list(@Req() request: ConsoleRequest) {
-    return this.identity.listAgentTokens(requireConsoleUser(request).id);
+    return this.tokens.listAgentTokens(requireConsoleUser(request).id);
   }
 
   @Post()
   create(@Req() request: ConsoleRequest, @Body() body: unknown) {
     const input = parseBody(createAgentTokenSchema, body);
-    return this.identity.createAgentToken(
+    return this.tokens.createAgentToken(
       requireConsoleUser(request).id,
       input.name,
       input.expiresAt,
@@ -156,7 +154,7 @@ export class IdentityAgentTokensController {
   @HttpCode(204)
   revoke(@Req() request: ConsoleRequest, @Param('id') rawTokenId: string): Promise<void> {
     const tokenId = parseBody(userIdSchema, rawTokenId);
-    return this.identity.revokeAgentToken(tokenId, requireConsoleUser(request).id);
+    return this.tokens.revokeAgentToken(tokenId, requireConsoleUser(request).id);
   }
 }
 

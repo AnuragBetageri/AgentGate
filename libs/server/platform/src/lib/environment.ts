@@ -5,6 +5,7 @@ const EnvironmentSchema = z.object({
   AG_PORT: z.coerce.number().int().min(1).max(65535).optional(),
   AG_LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   AG_DATABASE_URL: z.string().url().optional(),
+  AG_DEMO_DATABASE_URL: z.string().url().optional(),
   AG_JWT_SECRET: z.string().min(32).optional(),
   AG_DEMO_MCP_PREFIX: z
     .string()
@@ -40,6 +41,7 @@ export interface RuntimeEnvironment {
   readonly port: number;
   readonly logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
   readonly databaseUrl?: string;
+  readonly demoDatabaseUrl?: string;
   readonly jwtSecret?: string;
   readonly demoMcpPrefix?: string;
   readonly demoMcpCommand?: string;
@@ -61,6 +63,7 @@ export function loadEnvironment(
 
   const {
     AG_DATABASE_URL,
+    AG_DEMO_DATABASE_URL,
     AG_DEMO_MCP_ARGS,
     AG_DEMO_MCP_COMMAND,
     AG_DEMO_MCP_PREFIX,
@@ -74,6 +77,7 @@ export function loadEnvironment(
     port: AG_PORT ?? defaultPort,
     logLevel: AG_LOG_LEVEL ?? 'info',
     ...(AG_DATABASE_URL === undefined ? {} : { databaseUrl: AG_DATABASE_URL }),
+    ...(AG_DEMO_DATABASE_URL === undefined ? {} : { demoDatabaseUrl: AG_DEMO_DATABASE_URL }),
     ...(AG_JWT_SECRET === undefined ? {} : { jwtSecret: AG_JWT_SECRET }),
     ...(AG_DEMO_MCP_PREFIX === undefined ? {} : { demoMcpPrefix: AG_DEMO_MCP_PREFIX }),
     ...(AG_DEMO_MCP_COMMAND === undefined ? {} : { demoMcpCommand: AG_DEMO_MCP_COMMAND }),

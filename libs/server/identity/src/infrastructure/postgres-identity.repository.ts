@@ -7,14 +7,16 @@ import {
 } from '../domain/identity-errors';
 import type { ConsoleRole } from '../domain/console-role';
 import {
-  IdentityRepository,
   type AgentTokenRecord,
+  type AgentTokenRepository,
   type AgentTokenStatus,
   type CreateAgentTokenRecord,
   type CreateUserRecord,
   type SessionPrincipal,
+  type SessionRepository,
   type UserAccount,
   type UserProfile,
+  type UserRepository,
 } from '../application/ports/identity.repository';
 
 interface UserRow extends QueryResultRow {
@@ -58,10 +60,10 @@ interface AgentTokenStatusRow extends QueryResultRow {
   revoked_at: Date | null;
 }
 
-export class PostgresIdentityRepository extends IdentityRepository {
-  constructor(private readonly pool: Pool) {
-    super();
-  }
+export class PostgresIdentityRepository
+  implements UserRepository, SessionRepository, AgentTokenRepository
+{
+  constructor(private readonly pool: Pool) {}
 
   async findUserByEmail(email: string): Promise<UserAccount | undefined> {
     const result = await this.pool.query<UserRow>(
@@ -198,15 +200,44 @@ export class PostgresIdentityRepository extends IdentityRepository {
     }
   }
 
-  async changePassword(userId: string, passwordHash: string): Promise<void> {
-    const result = await this.pool.query(
-      `UPDATE users
-       SET password_hash = $2, must_change_password = false, updated_at = now()
-       WHERE id = $1`,
-      [userId, passwordHash],
-    );
-    if (result.rowCount === 0) {
-      throw new UserNotFoundError();
+  async changePassword(
+    userId: string,
+    passwordHash: string,
+    keepSessionId?: string,
+  ): Promise<void> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `UPDATE users
+         SET password_hash = $2, must_change_password = false, updated_at = now()
+         WHERE id = $1`,
+        [userId, passwordHash],
+      );
+      if (result.rowCount === 0) {
+        throw new UserNotFoundError();
+      }
+      if (keepSessionId) {
+        await client.query(
+          `UPDATE console_sessions
+           SET revoked_at = COALESCE(revoked_at, now())
+           WHERE user_id = $1 AND id <> $2`,
+          [userId, keepSessionId],
+        );
+      } else {
+        await client.query(
+          `UPDATE console_sessions
+           SET revoked_at = COALESCE(revoked_at, now())
+           WHERE user_id = $1`,
+          [userId],
+        );
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
   }
 

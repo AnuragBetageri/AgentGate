@@ -10,6 +10,7 @@
     "@agentgate/server-identity": "workspace:*",
     "@agentgate/server-policy-engine": "workspace:*",
     "@agentgate/server-testing": "workspace:*",
+    "@agentgate/shared-util": "workspace:*",
     "@nestjs/common": "^12.0.0",
     "pg": "^8.23.1",
     "zod": "^4.6.7"

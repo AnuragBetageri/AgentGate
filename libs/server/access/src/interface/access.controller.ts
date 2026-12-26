@@ -22,37 +22,17 @@ import {
   type ConsoleRequest,
 } from '@agentgate/server-identity';
 import {
-  AccessRepository,
-  type CreateAccessPermission,
-} from '../application/ports/access.repository';
+  AccessAdminService,
+  AccessTargetNotFoundError,
+  InvalidApprovalPolicyError,
+  InvalidRoleExpiryError,
+} from '../application/access-admin.service';
+import { argumentRuleSchema, policyEffectSchema } from '../application/argument-rule.schema';
+import type { CreateAccessPermission } from '../application/ports/access.repository';
 
 const userIdSchema = z.string().uuid();
 const roleKeySchema = z.string().regex(/^[A-Z][A-Z0-9_]*$/);
 const permissionIdSchema = z.string().uuid();
-const sqlStatements = [
-  'SELECT',
-  'INSERT',
-  'UPDATE',
-  'DELETE',
-  'DROP',
-  'TRUNCATE',
-  'ALTER',
-  'COPY',
-  'GRANT',
-  'REVOKE',
-] as const;
-const argumentRuleSchema = z.discriminatedUnion('operator', [
-  z.object({
-    argument: z.string().min(1).max(100),
-    operator: z.literal('ARG_EQUALS'),
-    value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
-  }),
-  z.object({
-    argument: z.string().min(1).max(100),
-    operator: z.literal('SQL_STATEMENT_IN'),
-    value: z.array(z.enum(sqlStatements)).min(1),
-  }),
-]);
 const assignmentSchema = z.object({
   expiresAt: z
     .string()
@@ -61,23 +41,17 @@ const assignmentSchema = z.object({
     .nullable()
     .optional(),
 });
-const permissionSchema = z
-  .object({
-    role: roleKeySchema,
-    toolPattern: z
-      .string()
-      .regex(/^[A-Za-z0-9_*:-]+$/)
-      .max(200),
-    effect: z.enum(['ALLOW', 'DENY', 'APPROVAL_REQUIRED']),
-    rules: z.array(argumentRuleSchema).default([]),
-    approverRole: roleKeySchema.optional(),
-    reason: z.string().max(500).optional(),
-  })
-  .refine(
-    (permission) =>
-      permission.effect === 'APPROVAL_REQUIRED' || permission.approverRole === undefined,
-    { message: 'Only approval policies may specify an approver role' },
-  );
+const permissionSchema = z.object({
+  role: roleKeySchema,
+  toolPattern: z
+    .string()
+    .regex(/^[A-Za-z0-9_*:-]+$/)
+    .max(200),
+  effect: policyEffectSchema,
+  rules: z.array(argumentRuleSchema).default([]),
+  approverRole: roleKeySchema.optional(),
+  reason: z.string().max(500).optional(),
+});
 const permissionBodySchema = permissionSchema.transform((permission): CreateAccessPermission => ({
   role: permission.role,
   toolPattern: permission.toolPattern,
@@ -91,34 +65,36 @@ const permissionBodySchema = permissionSchema.transform((permission): CreateAcce
 @UseGuards(ConsoleAuthGuard, ConsoleRoleGuard, PasswordChangedGuard)
 @RequireConsoleRoles('admin')
 export class AccessController {
-  constructor(@Inject(AccessRepository) private readonly repository: AccessRepository) {}
+  constructor(@Inject(AccessAdminService) private readonly admin: AccessAdminService) {}
 
   @Get('roles')
   listRoles() {
-    return this.repository.listRoles();
+    return this.admin.listRoles();
   }
 
   @Get('permissions')
   listPermissions() {
-    return this.repository.listPermissions();
+    return this.admin.listPermissions();
   }
 
   @Post('permissions')
   async createPermission(@Body() body: unknown) {
     const permission = parse(permissionBodySchema, body);
-    const id = await this.repository.createPermission(permission);
-    if (!id) {
-      throw new NotFoundException('Role or approver role not found');
+    try {
+      return await this.admin.createPermission(permission);
+    } catch (error) {
+      throw mapAccessError(error);
     }
-    return { id, ...permission };
   }
 
   @Delete('permissions/:permissionId')
   @HttpCode(204)
   async deletePermission(@Param('permissionId') rawPermissionId: string): Promise<void> {
     const permissionId = parse(permissionIdSchema, rawPermissionId);
-    if (!(await this.repository.deletePermission(permissionId))) {
-      throw new NotFoundException('Permission not found');
+    try {
+      await this.admin.deletePermission(permissionId);
+    } catch (error) {
+      throw mapAccessError(error);
     }
   }
 
@@ -133,17 +109,15 @@ export class AccessController {
     const roleKey = parse(roleKeySchema, rawRoleKey);
     const input = parse(assignmentSchema, body);
     const expiresAt = input.expiresAt ?? null;
-    if (expiresAt && expiresAt.getTime() <= Date.now()) {
-      throw new BadRequestException('Role grant expiry must be in the future');
-    }
     const grantedBy = request.consoleUser?.id;
     if (!grantedBy) {
       throw new Error('Console authentication guard did not attach the authenticated user');
     }
-    if (!(await this.repository.assignUserRole(userId, roleKey, grantedBy, expiresAt))) {
-      throw new NotFoundException('User or role not found');
+    try {
+      return await this.admin.assignUserRole(userId, roleKey, grantedBy, expiresAt);
+    } catch (error) {
+      throw mapAccessError(error);
     }
-    return { userId, role: roleKey, expiresAt };
   }
 
   @Delete('users/:userId/roles/:roleKey')
@@ -154,10 +128,22 @@ export class AccessController {
   ): Promise<void> {
     const userId = parse(userIdSchema, rawUserId);
     const roleKey = parse(roleKeySchema, rawRoleKey);
-    if (!(await this.repository.revokeUserRole(userId, roleKey))) {
-      throw new NotFoundException('User role grant not found');
+    try {
+      await this.admin.revokeUserRole(userId, roleKey);
+    } catch (error) {
+      throw mapAccessError(error);
     }
   }
+}
+
+function mapAccessError(error: unknown): unknown {
+  if (error instanceof InvalidRoleExpiryError || error instanceof InvalidApprovalPolicyError) {
+    return new BadRequestException(error.message);
+  }
+  if (error instanceof AccessTargetNotFoundError) {
+    return new NotFoundException(error.message);
+  }
+  return error;
 }
 
 function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {

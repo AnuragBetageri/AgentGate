@@ -5,9 +5,9 @@ import { createDemoHttpServer } from './mcp-http-server';
 import { createDemoMcpServer } from './postgres-mcp-server';
 
 async function bootstrap(): Promise<void> {
-  const connectionString = process.env['AG_DATABASE_URL'];
+  const connectionString = process.env['AG_DEMO_DATABASE_URL'];
   if (!connectionString) {
-    throw new Error('AG_DATABASE_URL is required for demo-mcp-postgres');
+    throw new Error('AG_DEMO_DATABASE_URL is required for demo-mcp-postgres');
   }
 
   const pool = new Pool({ connectionString });

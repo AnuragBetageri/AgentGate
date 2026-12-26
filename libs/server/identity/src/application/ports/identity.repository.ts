@@ -51,17 +51,43 @@ export interface CreateAgentTokenRecord {
   readonly expiresAt: Date;
 }
 
-export abstract class IdentityRepository implements AgentTokenLookupRepository {
+export interface ConsoleJwtClaims {
+  readonly userId: string;
+  readonly sessionId: string;
+  readonly expiresAt: Date;
+}
+
+export abstract class ConsoleTokenService {
+  abstract sign(
+    userId: string,
+    sessionId: string,
+    issuedAt: Date,
+    expiresAt: Date,
+  ): Promise<string>;
+  abstract verify(token: string, now: Date): Promise<ConsoleJwtClaims | undefined>;
+}
+
+export abstract class UserRepository {
   abstract findUserByEmail(email: string): Promise<UserAccount | undefined>;
   abstract findUserById(userId: string): Promise<UserAccount | undefined>;
   abstract createUser(input: CreateUserRecord): Promise<UserProfile>;
   abstract bootstrapAdmin(input: CreateUserRecord): Promise<UserProfile>;
   abstract listUsers(): Promise<UserProfile[]>;
   abstract setUserActive(userId: string, isActive: boolean): Promise<boolean>;
-  abstract changePassword(userId: string, passwordHash: string): Promise<void>;
+  abstract changePassword(
+    userId: string,
+    passwordHash: string,
+    keepSessionId?: string,
+  ): Promise<void>;
+}
+
+export abstract class SessionRepository {
   abstract createSession(sessionId: string, userId: string, expiresAt: Date): Promise<void>;
   abstract findSessionPrincipal(sessionId: string): Promise<SessionPrincipal | undefined>;
   abstract revokeSession(sessionId: string): Promise<void>;
+}
+
+export abstract class AgentTokenRepository implements AgentTokenLookupRepository {
   abstract createAgentToken(input: CreateAgentTokenRecord): Promise<AgentTokenRecord>;
   abstract listAgentTokens(userId: string): Promise<AgentTokenRecord[]>;
   abstract revokeAgentToken(tokenId: string, userId: string): Promise<boolean>;

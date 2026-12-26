@@ -13,8 +13,8 @@ function createGatewayDependencies(
   accessPolicy: AccessPolicyService,
 ): McpGatewayDependencies {
   const environment = loadEnvironment();
-  if (!environment.databaseUrl) {
-    throw new Error('AG_DATABASE_URL is required for the MCP gateway');
+  if (!environment.demoDatabaseUrl) {
+    throw new Error('AG_DEMO_DATABASE_URL is required for the demo MCP upstream');
   }
 
   const args = environment.demoMcpArgs ?? ['--import', 'tsx', 'apps/demo-mcp-postgres/src/main.ts'];
@@ -25,7 +25,7 @@ function createGatewayDependencies(
       command: environment.demoMcpCommand ?? process.execPath,
       args,
       cwd: process.cwd(),
-      databaseUrl: environment.databaseUrl,
+      databaseUrl: environment.demoDatabaseUrl,
     }),
     auditWriter,
     authenticator,

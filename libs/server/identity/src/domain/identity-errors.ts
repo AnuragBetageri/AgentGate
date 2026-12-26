@@ -64,3 +64,9 @@ export class LastAdminDeactivationError extends IdentityError {
     super('The last active admin cannot be deactivated', 'IDENTITY_LAST_ADMIN');
   }
 }
+
+export class PasswordReuseError extends IdentityError {
+  constructor() {
+    super('New password must be different from the current password', 'IDENTITY_PASSWORD_REUSE');
+  }
+}

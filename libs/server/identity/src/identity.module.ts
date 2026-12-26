@@ -4,12 +4,17 @@ import type { Clock, IdGenerator } from '@agentgate/shared-util';
 import { DATABASE_CLIENT, DatabaseModule, type DatabaseClient } from '@agentgate/server-db';
 import { loadEnvironment } from '@agentgate/server-platform';
 import { AgentTokenAuthenticator } from './application/agent-token-authenticator';
-import { IdentityApplicationService } from './application/identity-application.service';
+import { AgentTokenService } from './application/agent-token.service';
+import { ConsoleAuthService } from './application/console-auth.service';
 import {
+  AgentTokenRepository,
   AgentTokenSecretGenerator,
-  IdentityRepository,
+  ConsoleTokenService,
   PasswordHasher,
+  SessionRepository,
+  UserRepository,
 } from './application/ports/identity.repository';
+import { UserAdminService } from './application/user-admin.service';
 import { ConsoleJwtService } from './infrastructure/console-jwt.service';
 import { CryptoAgentTokenSecretGenerator } from './infrastructure/crypto-agent-token-secret-generator';
 import { Argon2PasswordHasher } from './infrastructure/argon2-password-hasher';
@@ -32,10 +37,13 @@ const IDENTITY_IDS = Symbol('IDENTITY_IDS');
   controllers: [IdentityAuthController, IdentityUsersController, IdentityAgentTokensController],
   providers: [
     {
-      provide: IdentityRepository,
+      provide: PostgresIdentityRepository,
       useFactory: (database: DatabaseClient) => new PostgresIdentityRepository(database.pool),
       inject: [DATABASE_CLIENT],
     },
+    { provide: UserRepository, useExisting: PostgresIdentityRepository },
+    { provide: SessionRepository, useExisting: PostgresIdentityRepository },
+    { provide: AgentTokenRepository, useExisting: PostgresIdentityRepository },
     { provide: PasswordHasher, useClass: Argon2PasswordHasher },
     { provide: AgentTokenSecretGenerator, useClass: CryptoAgentTokenSecretGenerator },
     {
@@ -51,8 +59,8 @@ const IDENTITY_IDS = Symbol('IDENTITY_IDS');
       useExisting: SystemIdentityPrimitives,
     },
     {
-      provide: ConsoleJwtService,
-      useFactory: (): ConsoleJwtService => {
+      provide: ConsoleTokenService,
+      useFactory: (): ConsoleTokenService => {
         const secret = loadEnvironment().jwtSecret;
         if (!secret) {
           throw new Error('AG_JWT_SECRET is required');
@@ -61,38 +69,53 @@ const IDENTITY_IDS = Symbol('IDENTITY_IDS');
       },
     },
     {
-      provide: IdentityApplicationService,
+      provide: ConsoleAuthService,
       useFactory: async (
-        repository: IdentityRepository,
+        users: UserRepository,
+        sessions: SessionRepository,
         hasher: PasswordHasher,
-        jwt: ConsoleJwtService,
-        tokenGenerator: AgentTokenSecretGenerator,
+        tokens: ConsoleTokenService,
         clock: Clock,
         ids: IdGenerator,
       ) =>
-        new IdentityApplicationService(
-          repository,
+        new ConsoleAuthService(
+          users,
+          sessions,
           hasher,
-          jwt,
-          tokenGenerator,
+          tokens,
           clock,
           ids,
           await hasher.hash(randomBytes(32).toString('base64url')),
         ),
       inject: [
-        IdentityRepository,
+        UserRepository,
+        SessionRepository,
         PasswordHasher,
-        ConsoleJwtService,
-        AgentTokenSecretGenerator,
+        ConsoleTokenService,
         IDENTITY_CLOCK,
         IDENTITY_IDS,
       ],
     },
     {
+      provide: UserAdminService,
+      useFactory: (users: UserRepository, hasher: PasswordHasher) =>
+        new UserAdminService(users, hasher),
+      inject: [UserRepository, PasswordHasher],
+    },
+    {
+      provide: AgentTokenService,
+      useFactory: (
+        tokens: AgentTokenRepository,
+        tokenGenerator: AgentTokenSecretGenerator,
+        clock: Clock,
+      ) => new AgentTokenService(tokens, tokenGenerator, clock),
+      inject: [AgentTokenRepository, AgentTokenSecretGenerator, IDENTITY_CLOCK],
+    },
+    {
       provide: AgentTokenAuthenticator,
-      useFactory: (repository: IdentityRepository, clock: Clock) =>
+      useFactory: (repository: AgentTokenRepository, clock: Clock) =>
         new AgentTokenAuthenticator(repository, clock),
-      inject: [IdentityRepository, IDENTITY_CLOCK],
+      inject: [AgentTokenRepository, IDENTITY_CLOCK],
     },
     ConsoleAuthGuard,
     ConsoleRoleGuard,
@@ -100,9 +123,11 @@ const IDENTITY_IDS = Symbol('IDENTITY_IDS');
   ],
   exports: [
     AgentTokenAuthenticator,
-    IdentityApplicationService,
-    IdentityRepository,
-    ConsoleJwtService,
+    ConsoleAuthService,
+    UserAdminService,
+    AgentTokenService,
+    ConsoleTokenService,
+    SessionRepository,
     SystemIdentityPrimitives,
     ConsoleAuthGuard,
     ConsoleRoleGuard,

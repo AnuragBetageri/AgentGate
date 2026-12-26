@@ -1,4 +1,30 @@
-export type PolicyEffect = 'ALLOW' | 'DENY' | 'APPROVAL_REQUIRED';
+import { Parser, type AST } from 'node-sql-parser';
+
+export const POLICY_EFFECTS = ['ALLOW', 'DENY', 'APPROVAL_REQUIRED'] as const;
+export type PolicyEffect = (typeof POLICY_EFFECTS)[number];
+
+export const SQL_STATEMENTS = [
+  'SELECT',
+  'INSERT',
+  'UPDATE',
+  'DELETE',
+  'DROP',
+  'TRUNCATE',
+  'ALTER',
+  'COPY',
+  'GRANT',
+  'REVOKE',
+] as const;
+export type SqlStatement = (typeof SQL_STATEMENTS)[number];
+
+export const DESTRUCTIVE_SQL_STATEMENTS = SQL_STATEMENTS.filter(
+  (statement): statement is Exclude<SqlStatement, 'SELECT'> => statement !== 'SELECT',
+);
+const DESTRUCTIVE_SQL = new Set<string>(DESTRUCTIVE_SQL_STATEMENTS);
+const SQL_PARSER = new Parser();
+
+export const ARGUMENT_RULE_OPERATORS = ['ARG_EQUALS', 'SQL_STATEMENT_IN'] as const;
+export type ArgumentRuleOperator = (typeof ARGUMENT_RULE_OPERATORS)[number];
 
 export type ArgumentRule =
   | {
@@ -43,18 +69,6 @@ export interface ToolVisibilityInput {
   readonly permissions: readonly PolicyPermission[];
 }
 
-const DESTRUCTIVE_SQL = new Set([
-  'ALTER',
-  'COPY',
-  'DELETE',
-  'DROP',
-  'GRANT',
-  'INSERT',
-  'REVOKE',
-  'TRUNCATE',
-  'UPDATE',
-]);
-
 export function evaluatePolicy(input: PolicyInput): PolicyDecision {
   const depths = input.roleDepths ?? Object.fromEntries(input.roles.map((role) => [role, 0]));
   const matching = input.permissions.flatMap((permission) => {
@@ -62,7 +76,9 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
     if (
       depth === undefined ||
       !matchesTool(permission.toolPattern, input.toolName) ||
-      !(permission.rules ?? []).every((rule) => matchesRule(rule, input.arguments))
+      !(permission.rules ?? []).every((rule) =>
+        matchesRule(rule, input.arguments, permission.effect),
+      )
     ) {
       return [];
     }
@@ -153,76 +169,88 @@ function matchesTool(pattern: string, toolName: string): boolean {
   return expression.test(toolName);
 }
 
-function matchesRule(rule: ArgumentRule, arguments_: Readonly<Record<string, unknown>>): boolean {
-  const value = arguments_[rule.argument];
-  if (rule.operator === 'ARG_EQUALS') {
-    return value === rule.value;
-  }
-  if (!Array.isArray(rule.value) || !rule.value.every((entry) => typeof entry === 'string')) {
-    throw new TypeError(`Invalid SQL statement rule for argument "${rule.argument}"`);
-  }
-  return matchesSqlStatement(value, rule.value);
+type RuleMatcher = (rule: ArgumentRule, value: unknown, effect: PolicyEffect) => boolean;
+
+const RULE_MATCHERS: Record<ArgumentRuleOperator, RuleMatcher> = {
+  ARG_EQUALS: (rule, value) => value === rule.value,
+  SQL_STATEMENT_IN: (rule, value, effect) => {
+    if (!Array.isArray(rule.value) || !rule.value.every((entry) => typeof entry === 'string')) {
+      throw new TypeError(`Invalid SQL statement rule for argument "${rule.argument}"`);
+    }
+    return matchesSqlStatement(value, rule.value, effect);
+  },
+};
+
+function matchesRule(
+  rule: ArgumentRule,
+  arguments_: Readonly<Record<string, unknown>>,
+  effect: PolicyEffect,
+): boolean {
+  const matcher = RULE_MATCHERS[rule.operator];
+  return matcher(rule, arguments_[rule.argument], effect);
 }
 
-function matchesSqlStatement(value: unknown, statements: readonly string[]): boolean {
+function matchesSqlStatement(
+  value: unknown,
+  statements: readonly string[],
+  effect: PolicyEffect,
+): boolean {
+  const normalizedStatements = new Set(statements.map((statement) => statement.toUpperCase()));
   if (typeof value !== 'string') {
-    return statements.some((statement) => DESTRUCTIVE_SQL.has(statement.toUpperCase()));
+    if (effect === 'ALLOW') {
+      return false;
+    }
+    return [...normalizedStatements].some((statement) => DESTRUCTIVE_SQL.has(statement));
   }
 
-  const sql = removeLeadingComments(value).trimStart();
-  const firstWord = /^([a-z]+)/i.exec(sql)?.[1]?.toUpperCase();
-  const normalizedStatements = statements.map((statement) => statement.toUpperCase());
-  const uncommentedSql = removeSqlComments(sql).trim();
-  const firstSeparator = uncommentedSql.indexOf(';');
-  const hasMultipleStatements =
-    firstSeparator !== -1 && uncommentedSql.slice(firstSeparator + 1).trim().length > 0;
-  if (!hasMultipleStatements && firstWord && normalizedStatements.includes(firstWord)) {
-    return true;
+  let ast: AST | AST[];
+  try {
+    ast = SQL_PARSER.astify(value, { database: 'PostgreSQL' });
+  } catch {
+    if (effect === 'ALLOW') {
+      return false;
+    }
+    // Fail closed for unparseable SQL (e.g., COPY, DO $$, EXPLAIN ANALYZE, or broken syntax)
+    // whenever a DENY or APPROVAL_REQUIRED rule guards destructive statements.
+    return [...normalizedStatements].some((statement) => DESTRUCTIVE_SQL.has(statement));
   }
 
-  if (hasMultipleStatements) {
-    return normalizedStatements.some(
-      (statement) =>
-        DESTRUCTIVE_SQL.has(statement) &&
-        new RegExp(`\\b${statement}\\b`, 'i').test(uncommentedSql),
+  const parsedStatements = Array.isArray(ast) ? ast : [ast];
+  if (parsedStatements.length === 0) {
+    return false;
+  }
+
+  const statementTypes = parsedStatements.flatMap((statement) => collectStatementTypes(statement));
+  if (effect === 'ALLOW') {
+    return (
+      parsedStatements.length === 1 &&
+      statementTypes.length > 0 &&
+      statementTypes.every((type) => normalizedStatements.has(type))
     );
   }
-
-  if (firstWord === 'WITH') {
-    const containsDestructiveStatement = [...DESTRUCTIVE_SQL].some((statement) =>
-      new RegExp(`\\b${statement}\\b`, 'i').test(uncommentedSql),
-    );
-    if (containsDestructiveStatement) {
-      return normalizedStatements.some(
-        (statement) =>
-          DESTRUCTIVE_SQL.has(statement) &&
-          new RegExp(`\\b${statement}\\b`, 'i').test(uncommentedSql),
-      );
-    }
-    return normalizedStatements.includes('SELECT') && /\bSELECT\b/i.test(uncommentedSql);
-  }
-
-  return false;
+  return statementTypes.some((type) => normalizedStatements.has(type));
 }
 
-function removeLeadingComments(sql: string): string {
-  let remaining = sql;
-  while (true) {
-    const trimmed = remaining.trimStart();
-    if (trimmed.startsWith('--')) {
-      const newline = trimmed.indexOf('\n');
-      remaining = newline === -1 ? '' : trimmed.slice(newline + 1);
-      continue;
-    }
-    if (trimmed.startsWith('/*')) {
-      const end = trimmed.indexOf('*/', 2);
-      remaining = end === -1 ? '' : trimmed.slice(end + 2);
-      continue;
-    }
-    return trimmed;
+function collectStatementTypes(node: unknown): string[] {
+  if (typeof node !== 'object' || node === null) {
+    return [];
   }
-}
-
-function removeSqlComments(sql: string): string {
-  return sql.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ');
+  const record = node as Record<string, unknown>;
+  const types: string[] = [];
+  if (typeof record['type'] === 'string') {
+    types.push(record['type'].toUpperCase());
+  }
+  const withClauses = record['with'];
+  if (Array.isArray(withClauses)) {
+    for (const clause of withClauses) {
+      if (typeof clause === 'object' && clause !== null) {
+        const stmt = (clause as Record<string, unknown>)['stmt'];
+        if (typeof stmt === 'object' && stmt !== null) {
+          const inner = (stmt as Record<string, unknown>)['ast'] ?? stmt;
+          types.push(...collectStatementTypes(inner));
+        }
+      }
+    }
+  }
+  return types;
 }

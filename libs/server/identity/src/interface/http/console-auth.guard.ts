@@ -6,9 +6,9 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { IncomingMessage } from 'node:http';
-import { ConsoleJwtService } from '../../infrastructure/console-jwt.service';
 import {
-  IdentityRepository,
+  ConsoleTokenService,
+  SessionRepository,
   type SessionPrincipal,
 } from '../../application/ports/identity.repository';
 import { SystemIdentityPrimitives } from '../../infrastructure/system-identity-primitives';
@@ -20,8 +20,8 @@ export interface ConsoleRequest extends IncomingMessage {
 @Injectable()
 export class ConsoleAuthGuard implements CanActivate {
   constructor(
-    @Inject(ConsoleJwtService) private readonly jwt: ConsoleJwtService,
-    @Inject(IdentityRepository) private readonly repository: IdentityRepository,
+    @Inject(ConsoleTokenService) private readonly jwt: ConsoleTokenService,
+    @Inject(SessionRepository) private readonly sessions: SessionRepository,
     @Inject(SystemIdentityPrimitives) private readonly clock: SystemIdentityPrimitives,
   ) {}
 
@@ -34,7 +34,7 @@ export class ConsoleAuthGuard implements CanActivate {
       throw new UnauthorizedException('Unauthorized');
     }
 
-    const principal = await this.repository.findSessionPrincipal(claims.sessionId);
+    const principal = await this.sessions.findSessionPrincipal(claims.sessionId);
     const now = this.clock.now();
     if (
       !principal ||

@@ -1,9 +1,9 @@
 import { assertPasswordPolicy } from '../domain/password-policy';
-import { IdentityRepository, PasswordHasher, type UserProfile } from './ports/identity.repository';
+import { PasswordHasher, UserRepository, type UserProfile } from './ports/identity.repository';
 
 export class BootstrapAdminUseCase {
   constructor(
-    private readonly repository: IdentityRepository,
+    private readonly repository: UserRepository,
     private readonly passwordHasher: PasswordHasher,
   ) {}
 

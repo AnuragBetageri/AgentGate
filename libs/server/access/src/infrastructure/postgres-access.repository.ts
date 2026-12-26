@@ -1,9 +1,9 @@
 import type { OnModuleDestroy } from '@nestjs/common';
 import type { Pool, PoolClient, QueryResultRow } from 'pg';
-import type { PolicyEffect, PolicyPermission } from '@agentgate/server-policy-engine';
+import type { ArgumentRule, PolicyEffect, PolicyPermission } from '@agentgate/server-policy-engine';
+import { argumentRulesSchema, policyEffectSchema } from '../application/argument-rule.schema';
 import {
   AccessRepository,
-  parseArgumentRules,
   type AccessPermission,
   type AccessPolicySnapshot,
   type AccessRole,
@@ -283,5 +283,16 @@ export class PostgresAccessRepository extends AccessRepository implements OnModu
 }
 
 function isPolicyEffect(effect: string): effect is PolicyEffect {
-  return effect === 'ALLOW' || effect === 'DENY' || effect === 'APPROVAL_REQUIRED';
+  return policyEffectSchema.safeParse(effect).success;
+}
+
+function parseArgumentRules(value: unknown): readonly ArgumentRule[] {
+  const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : value;
+  const result = argumentRulesSchema.safeParse(parsed);
+  if (!result.success) {
+    throw new TypeError(
+      `Stored policy argument rules are invalid: ${result.error.issues.map((issue) => issue.message).join('; ')}`,
+    );
+  }
+  return result.data;
 }
