@@ -1,0 +1,18 @@
+{
+  "name": "@agentgate/server-db",
+  "version": "0.0.1",
+  "private": true,
+  "type": "commonjs",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "dependencies": {
+    "@agentgate/server-testing": "workspace:*",
+    "@nestjs/common": "^12.7.3",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "vitest": "^4.1.12"
+  }
+}

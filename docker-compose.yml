@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: agentgate
+      POSTGRES_USER: agentgate
+      POSTGRES_PASSWORD: agentgate_dev
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U agentgate -d agentgate']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  demo-mcp-postgres:
+    build:
+      context: .
+      dockerfile: apps/demo-mcp-postgres/Dockerfile
+    environment:
+      AG_DEMO_DATABASE_URL: postgresql://demo_reader:demo_reader_dev@postgres:5432/agentgate_demo
+      AG_DEMO_TRANSPORT: http
+      AG_PORT: '4000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:4000:4000'
+
+volumes:
+  postgres-data:

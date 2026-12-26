@@ -1,0 +1,24 @@
+{
+  "name": "platform",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/server/platform/src",
+  "projectType": "library",
+  "tags": ["scope:server", "type:infra"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:noop",
+      "dependsOn": ["build"],
+      "cache": true
+    },
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/server/platform",
+        "main": "libs/server/platform/src/index.ts",
+        "tsConfig": "libs/server/platform/tsconfig.lib.json",
+        "assets": ["libs/server/platform/*.md"]
+      }
+    }
+  }
+}

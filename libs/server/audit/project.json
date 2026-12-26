@@ -1,0 +1,19 @@
+{
+  "name": "audit",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/server/audit/src",
+  "projectType": "library",
+  "tags": ["scope:server", "type:domain-module"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/server/audit",
+        "main": "libs/server/audit/src/index.ts",
+        "tsConfig": "libs/server/audit/tsconfig.lib.json",
+        "assets": ["libs/server/audit/*.md"]
+      }
+    }
+  }
+}

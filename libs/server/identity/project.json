@@ -1,0 +1,26 @@
+{
+  "name": "identity",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/server/identity/src",
+  "projectType": "library",
+  "tags": ["scope:server", "type:domain-module"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/server/identity",
+        "main": "libs/server/identity/src/index.ts",
+        "tsConfig": "libs/server/identity/tsconfig.lib.json",
+        "assets": ["libs/server/identity/*.md"]
+      }
+    },
+    "bootstrap-admin": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "tsx libs/server/identity/src/bootstrap-admin.ts"
+      }
+    }
+  }
+}

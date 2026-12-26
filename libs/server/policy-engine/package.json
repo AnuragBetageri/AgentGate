@@ -1,0 +1,11 @@
+{
+  "name": "@agentgate/server-policy-engine",
+  "version": "0.0.1",
+  "private": true,
+  "type": "commonjs",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "dependencies": {
+    "node-sql-parser": "^5.4.0"
+  }
+}
