@@ -1,0 +1,106 @@
+<main class="page">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow">People & accounts</p>
+      <h1>Users</h1>
+      <p class="subtitle">Create console accounts, manage roles, and suspend access when needed.</p>
+    </div>
+    <button class="button button-secondary" type="button" (click)="load()">Refresh</button>
+  </header>
+  @if (error) {
+  <p class="error" role="alert">{{ error }}</p>
+  } @if (message) {
+  <p class="notice" role="status">{{ message }}</p>
+  }
+  <section class="card">
+    <div class="section-title"><h2>Create a user</h2></div>
+    <form (ngSubmit)="createUser()">
+      <div class="form-grid">
+        <div class="field">
+          <label for="userEmail">Email</label>
+          <input
+            id="userEmail"
+            name="email"
+            type="email"
+            required
+            maxlength="254"
+            [(ngModel)]="email"
+          />
+        </div>
+        <div class="field">
+          <label for="temporaryPassword">Temporary password</label>
+          <input
+            id="temporaryPassword"
+            name="temporaryPassword"
+            type="password"
+            required
+            maxlength="512"
+            [(ngModel)]="temporaryPassword"
+          />
+          <span class="field-hint">The user must change this password at first sign-in.</span>
+        </div>
+        <div class="field">
+          <label for="consoleRole">Console role</label>
+          <select id="consoleRole" name="consoleRole" [(ngModel)]="consoleRole">
+            <option value="member">Member</option>
+            <option value="approver">Approver</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-actions"><button class="button" type="submit">Create user</button></div>
+    </form>
+  </section>
+  <section class="card" style="margin-top: 1rem">
+    <div class="section-title"><h2>All users</h2></div>
+    @if (loading) {
+    <p class="loading">Loading users…</p>
+    } @else if (users.length) {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Console role</th>
+            <th>Status</th>
+            <th>Created</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (user of users; track user.id) {
+          <tr>
+            <td>
+              {{ user.email }} @if (user.mustChangePassword) {
+              <span class="badge badge-warning">Password change required</span> }
+            </td>
+            <td>{{ user.consoleRole }}</td>
+            <td>
+              <span
+                class="badge"
+                [class.badge-success]="user.isActive"
+                [class.badge-danger]="!user.isActive"
+                >{{ user.isActive ? 'Active' : 'Inactive' }}</span
+              >
+            </td>
+            <td>{{ user.createdAt | date: 'mediumDate' }}</td>
+            <td>
+              <button
+                class="button button-quiet"
+                type="button"
+                (click)="toggleStatus(user)"
+                [disabled]="user.id === currentUserId && user.isActive"
+              >
+                {{ user.isActive ? 'Deactivate' : 'Activate' }}
+              </button>
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    } @else {
+    <p class="empty-state">No users found.</p>
+    }
+  </section>
+</main>

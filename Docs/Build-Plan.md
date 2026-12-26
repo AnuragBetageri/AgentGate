@@ -115,17 +115,38 @@ Goal: prove the riskiest path end to end before going deep anywhere.
 - ✅ Search filters and keyset pagination are covered by repository and API integration tests.
 - ✅ Dashboard aggregates and recent activity are tested against seeded data.
 
-## Phase 7: Console screens ⬜
+## Phase 7: Console screens ✅
 
-Built on `web/ui` components only, simple and clean. Visual polish waits until after core.
+Built with semantic native controls and the shared `web/ui` design tokens. Keep it simple and clean; visual polish waits until after core.
 
 1. Login + change password → 2. My Access (allowed tools, tokens, connect snippet for VS Code/Cursor/Claude) → 3. Approvals inbox → 4. Servers & tools → 5. Roles & permissions → 6. Users → 7. Audit explorer → 8. Dashboard.
 
-**Exit criteria:** component and store tests for each screen. Playwright journeys: login as each console level, create a token, approve a request, register a server.
+**Completed (2026-12-23):** Added tab-scoped console authentication, password-change flow, role-aware routing and navigation, and all eight screens. Users can inspect effective MCP roles and policies, create/revoke personal tokens, and copy client settings. Approvers can decide with a required comment. Admins can register MCP servers, replace encrypted credentials, discover and rate tools, manage role grants and policies, create/deactivate users, search audit events, and view dashboard metrics. Local Angular development proxies `/api/v1` to the server.
 
-## Phase 8: Hardening & demo ⬜
+**Exit criteria (all verified):**
+- ✅ Component tests cover each screen; Auth tests cover session storage, bearer headers, and expired sessions.
+- ✅ Playwright covers unauthenticated routing, sign-in for admin/member/approver roles, token creation, approval decisions, and server registration in Chromium and WebKit.
+- ✅ API and PostgreSQL integration tests cover effective access and user-role grant listing.
 
-Security review (OWASP checklist via `security-and-hardening`), error and empty states, a seed script for the demo story, README/runbook, demo rehearsal.
+## Phase 8: Hardening & demo ✅
+
+**Completed (2026-12-23):** Added Helmet response headers with HSTS enabled only in production,
+covered the headers with a server integration test, and made standard `NODE_ENV=production`
+respected alongside `AG_NODE_ENV`. Reviewed and documented access control, cryptography, input
+validation, logging, upstream trust boundaries, and the remaining ingress rate-limiting requirement.
+Audited console empty/error states and fixed audit-search failures appearing as successful empty
+results. Added a password-required, production-disabled, idempotent demo seed for the admin,
+approver, and member roles, with PostgreSQL integration coverage. Added the local demo runbook and
+rehearsed the core console flows in Chromium and WebKit.
+
+**Exit criteria (verified):**
+- ✅ Security headers and demo seeding are covered by server/PostgreSQL integration tests.
+- ✅ Demo seed refuses production, uses no default passwords, preserves existing passwords, and
+  assigns the expected demo roles.
+- ✅ Audit error and empty states are distinct and covered by focused component tests.
+- ✅ Local demo setup, approval flow, and known deployment security requirements are documented in
+  the README.
+- ✅ Server, web, and integration checks pass; Chromium and WebKit console flows pass.
 
 ---
 
@@ -151,3 +172,5 @@ Security review (OWASP checklist via `security-and-hardening`), error and empty 
 | 2026-12-23 | **Phase 4 complete.** Added the MCP server/tool registry, AES-256-GCM credentials, admin management/discovery APIs, HTTP and stdio connectors, and registry-backed gateway aggregation. Verified with crypto, PostgreSQL, admin API, and multi-upstream MCP integration tests. |
 | 2026-12-23 | **Phase 5 complete.** Added role-qualified approval requests, an approver inbox and decision API, atomic first-wins decisions, self-approval safeguards, canonical argument hashes, 30-minute pending expiry, and one-time gateway retries. Verified with domain, PostgreSQL concurrency, and MCP/API integration tests. |
 | 2026-12-23 | **Phase 6 complete.** Added audit attribution, reasons and latency; append-only database protection; admin audit search with filters and keyset pagination; and dashboard aggregates. Verified with unit, PostgreSQL and server integration tests. |
+| 2026-12-23 | **Phase 7 complete.** Added the authenticated console, all eight core screens, role-aware routing, personal token and approval workflows, administrative registry/access/user screens, and audit/dashboard views. Verified with component, Auth, API/PostgreSQL and Chromium/WebKit tests. |
+| 2026-12-23 | **Phase 8 complete.** Added Helmet response headers, production-aware HSTS, an idempotent PostgreSQL-backed demo seed, distinct audit empty/error handling, an OWASP-oriented security review, and a local demo runbook. Verified with 28 Nx checks and Chromium/WebKit rehearsal. |

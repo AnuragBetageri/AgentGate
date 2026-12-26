@@ -1,0 +1,222 @@
+<main class="page">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow">Authorization</p>
+      <h1>Roles & policies</h1>
+      <p class="subtitle">Manage role grants and the tool policies used by the gateway.</p>
+    </div>
+    <button class="button button-secondary" type="button" (click)="load()">Refresh</button>
+  </header>
+  @if (error) {
+  <p class="error" role="alert">{{ error }}</p>
+  } @if (message) {
+  <p class="notice" role="status">{{ message }}</p>
+  } @if (loading) {
+  <p class="loading">Loading access configuration…</p>
+  } @else {
+  <section class="grid grid-two">
+    <article class="card">
+      <div class="section-title"><h2>Role catalog</h2></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Role</th>
+              <th>Inherits</th>
+              <th>Can approve</th>
+              <th>Admin</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (role of roles; track role.key) {
+            <tr>
+              <td><strong>{{ role.name }}</strong><br /><code>{{ role.key }}</code></td>
+              <td>{{ role.parentRole || '—' }}</td>
+              <td>{{ role.canApprove ? 'Yes' : 'No' }}</td>
+              <td>{{ role.isAdmin ? 'Yes' : 'No' }}</td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </article>
+    <article class="card">
+      <div class="section-title"><h2>Grant or revoke a role</h2></div>
+      <form class="stack" (ngSubmit)="assignRole()">
+        <div class="field">
+          <label for="grantUser">User</label>
+          <select
+            id="grantUser"
+            name="grantUser"
+            required
+            [(ngModel)]="selectedUserId"
+            (ngModelChange)="selectUser($event)"
+          >
+            @for (user of users; track user.id) {
+            <option [value]="user.id">{{ user.email }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="grantRole">Role</label>
+          <select id="grantRole" name="grantRole" required [(ngModel)]="selectedRole">
+            @for (role of roles; track role.key) {
+            <option [value]="role.key">{{ role.key }} — {{ role.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="roleExpiry">Expires (optional)</label>
+          <input
+            id="roleExpiry"
+            name="roleExpiry"
+            type="datetime-local"
+            [(ngModel)]="roleExpiresAt"
+          />
+        </div>
+        <div class="form-actions">
+          <button class="button" type="submit" [disabled]="!selectedUserId || !selectedRole">
+            Grant role
+          </button>
+        </div>
+      </form>
+      <div class="table-wrap" style="margin-top: 1rem">
+        <table>
+          <thead>
+            <tr>
+              <th>Current grants</th>
+              <th>Expires</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (grant of userRoles; track grant.role) {
+            <tr>
+              <td>{{ grant.role }}</td>
+              <td>{{ grant.expiresAt || 'Never' }}</td>
+              <td>
+                <button class="button button-quiet" type="button" (click)="revokeRole(grant.role)">
+                  Revoke
+                </button>
+              </td>
+            </tr>
+            } @empty {
+            <tr>
+              <td colspan="3" class="empty-state">No roles assigned to this user.</td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  <section class="grid grid-two" style="margin-top: 1rem">
+    <article class="card">
+      <div class="section-title"><h2>Create a policy</h2></div>
+      <form class="stack" (ngSubmit)="createPermission()">
+        <div class="field">
+          <label for="policyRole">Role</label>
+          <select id="policyRole" name="policyRole" required [(ngModel)]="policyRole">
+            @for (role of roles; track role.key) {
+            <option [value]="role.key">{{ role.key }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="toolPattern">Tool pattern</label>
+          <input
+            id="toolPattern"
+            name="toolPattern"
+            required
+            pattern="[A-Za-z0-9_*:-]+"
+            maxlength="200"
+            [(ngModel)]="toolPattern"
+            placeholder="pgdemo__query"
+          />
+        </div>
+        <div class="field">
+          <label for="effect">Effect</label>
+          <select id="effect" name="effect" [(ngModel)]="effect">
+            <option value="ALLOW">Allow</option>
+            <option value="DENY">Deny</option>
+            <option value="APPROVAL_REQUIRED">Approval required</option>
+          </select>
+        </div>
+        @if (effect === 'APPROVAL_REQUIRED') {
+        <div class="field">
+          <label for="approverRole">Approver role</label>
+          <select id="approverRole" name="approverRole" required [(ngModel)]="approverRole">
+            @for (role of roles; track role.key) { @if (role.canApprove) {
+            <option [value]="role.key">{{ role.key }}</option>
+            } }
+          </select>
+        </div>
+        }
+        <div class="field">
+          <label for="reason">Reason (optional)</label>
+          <input id="reason" name="reason" maxlength="500" [(ngModel)]="reason" />
+        </div>
+        <div class="field">
+          <label for="rulesJson">Argument rules (JSON array)</label>
+          <textarea
+            id="rulesJson"
+            name="rulesJson"
+            [(ngModel)]="rulesJson"
+            spellcheck="false"
+          ></textarea>
+          <span class="field-hint"
+            >Use a JSON array of rule objects with argument, operator, and value keys.</span
+          >
+        </div>
+        <button class="button" type="submit">Add policy</button>
+        <p class="field-hint">Rules support argument equality and SQL statement allowlists.</p>
+      </form>
+    </article>
+    <article class="card">
+      <div class="section-title"><h2>Current policies</h2></div>
+      @if (permissions.length) {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Role</th>
+              <th>Tool</th>
+              <th>Effect</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (permission of permissions; track permission.id) {
+            <tr>
+              <td>{{ permission.role }}</td>
+              <td>
+                <code>{{ permission.toolPattern }}</code> @if (permission.reason) {
+                <small class="muted"><br />{{ permission.reason }}</small> } @if
+                (permission.approverRole) {
+                <small class="muted"><br />Approver: {{ permission.approverRole }}</small> } @if
+                (permission.rules.length) {
+                <small class="muted"><br />Rules: {{ permission.rules | json }}</small> }
+              </td>
+              <td>{{ permission.effect }}</td>
+              <td>
+                <button
+                  class="button button-quiet"
+                  type="button"
+                  (click)="deletePermission(permission.id)"
+                >
+                  Remove
+                </button>
+              </td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      } @else {
+      <p class="empty-state">No policies configured.</p>
+      }
+    </article>
+  </section>
+  }
+</main>

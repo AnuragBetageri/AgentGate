@@ -7,6 +7,7 @@ import {
   type AccessPermission,
   type AccessPolicySnapshot,
   type AccessRole,
+  type AccessUserRole,
   type CreateAccessPermission,
 } from '../application/ports/access.repository';
 
@@ -37,6 +38,11 @@ interface PermissionRow extends QueryResultRow {
   argument_rules: unknown;
   approver_role: string | null;
   reason: string | null;
+}
+
+interface UserRoleRow extends QueryResultRow {
+  role: string;
+  expires_at: Date | null;
 }
 
 interface CachedSnapshot {
@@ -223,6 +229,18 @@ export class PostgresAccessRepository extends AccessRepository implements OnModu
     );
     this.snapshots.clear();
     return result.rows.length > 0;
+  }
+
+  async listUserRoles(userId: string): Promise<AccessUserRole[]> {
+    const result = await this.pool.query<UserRoleRow>(
+      `SELECT role.key AS role, user_role.expires_at
+       FROM user_roles user_role
+       JOIN roles role ON role.id = user_role.role_id
+       WHERE user_role.user_id = $1
+       ORDER BY role.key`,
+      [userId],
+    );
+    return result.rows.map((row) => ({ role: row.role, expiresAt: row.expires_at }));
   }
 
   async assignUserRole(

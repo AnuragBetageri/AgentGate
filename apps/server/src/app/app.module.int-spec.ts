@@ -161,6 +161,16 @@ describe('MCP gateway integration', () => {
     }
   });
 
+  it('sets baseline HTTP security headers', async () => {
+    const response = await fetch(`${baseUrl}/healthz`);
+
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+    expect(response.headers.get('referrer-policy')).toBeTruthy();
+    expect(response.headers.get('content-security-policy')).toBeTruthy();
+    expect(response.headers.get('x-powered-by')).toBeNull();
+  });
+
   it('registers and discovers two servers, then exposes only enabled, permitted tools', async () => {
     const loginResponse = await fetch(`${apiUrl}/auth/login`, {
       method: 'POST',
@@ -582,12 +592,11 @@ describe('MCP gateway integration', () => {
       role: 'DEVELOPER',
       expiresAt: null,
     });
-
-    const revokeRole = await fetch(`${apiUrl}/access/users/${createdUser.id}/roles/DEVELOPER`, {
-      method: 'DELETE',
+    const userRolesResponse = await fetch(`${apiUrl}/access/users/${createdUser.id}/roles`, {
       headers: adminAuthorization,
     });
-    expect(revokeRole.status).toBe(204);
+    expect(userRolesResponse.status).toBe(200);
+    expect(await userRolesResponse.json()).toEqual([{ role: 'DEVELOPER', expiresAt: null }]);
 
     const createPermission = await fetch(`${apiUrl}/access/permissions`, {
       method: 'POST',
@@ -657,6 +666,19 @@ describe('MCP gateway integration', () => {
       }),
     });
     expect(changePassword.status).toBe(204);
+
+    const currentAccess = await fetch(`${apiUrl}/access/me`, {
+      headers: memberAuthorization,
+    });
+    expect(currentAccess.status).toBe(200);
+    expect(await currentAccess.json()).toMatchObject({
+      roles: expect.arrayContaining([expect.objectContaining({ key: 'DEVELOPER', depth: 0 })]),
+    });
+    const revokeRole = await fetch(`${apiUrl}/access/users/${createdUser.id}/roles/DEVELOPER`, {
+      method: 'DELETE',
+      headers: adminAuthorization,
+    });
+    expect(revokeRole.status).toBe(204);
 
     const memberUserList = await fetch(`${apiUrl}/users`, {
       headers: memberAuthorization,

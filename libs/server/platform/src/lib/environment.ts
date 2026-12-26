@@ -42,8 +42,12 @@ export function loadEnvironment(
     AG_NODE_ENV,
     AG_PORT,
   } = parsed.data;
+  const nodeEnv =
+    AG_NODE_ENV === 'production' || source['NODE_ENV'] === 'production'
+      ? 'production'
+      : (AG_NODE_ENV ?? (source['NODE_ENV'] === 'test' ? 'test' : 'development'));
   return {
-    nodeEnv: AG_NODE_ENV ?? 'development',
+    nodeEnv,
     port: AG_PORT ?? defaultPort,
     logLevel: AG_LOG_LEVEL ?? 'info',
     ...(AG_DATABASE_URL === undefined ? {} : { databaseUrl: AG_DATABASE_URL }),
