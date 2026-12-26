@@ -9,6 +9,13 @@ describe('loadEnvironment', () => {
     });
   });
 
+  it('recognizes production from either environment variable', () => {
+    expect(loadEnvironment({ NODE_ENV: 'production' }).nodeEnv).toBe('production');
+    expect(loadEnvironment({ AG_NODE_ENV: 'development', NODE_ENV: 'production' }).nodeEnv).toBe(
+      'production',
+    );
+  });
+
   it('rejects invalid ports with a configuration error', () => {
     expect(() => loadEnvironment({ AG_PORT: '70000' })).toThrow('Invalid AgentGate environment');
   });

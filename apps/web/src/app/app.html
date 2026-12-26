@@ -1,6 +1,28 @@
-<main class="shell">
-  <span class="eyebrow">MCP SECURITY GATEWAY</span>
-  <h1>{{ title }}</h1>
-  <p>The workspace is ready for the first core feature.</p>
-</main>
+@if (auth.user(); as user) {
+<header class="topbar">
+  <a class="brand" routerLink="/dashboard" aria-label="AgentGate home">
+    <span class="brand-mark">A</span>
+    <span>AgentGate</span>
+  </a>
+  <nav class="primary-nav" aria-label="Main navigation">
+    @if (auth.isAdmin()) {
+    <a routerLink="/dashboard" routerLinkActive="active">Overview</a>
+    }
+    <a routerLink="/my-access" routerLinkActive="active">My access</a>
+    <a routerLink="/approvals" routerLinkActive="active">Approvals</a>
+    @if (auth.isAdmin()) {
+    <a routerLink="/servers" routerLinkActive="active">Servers & tools</a>
+    <a routerLink="/roles" routerLinkActive="active">Roles & policies</a>
+    <a routerLink="/users" routerLinkActive="active">Users</a>
+    <a routerLink="/audit" routerLinkActive="active">Audit</a>
+    }
+  </nav>
+  <div class="user-menu">
+    <span class="user-identity">{{ user.email }} <small>{{ user.consoleRole }}</small></span>
+    <button class="button button-quiet" type="button" (click)="logout()">Sign out</button>
+  </div>
+</header>
+} @if (logoutError) {
+<p class="error" role="alert">{{ logoutError }}</p>
+}
 <router-outlet></router-outlet>

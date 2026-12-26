@@ -1,0 +1,93 @@
+<main class="page">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow">Workspace overview</p>
+      <h1>Dashboard</h1>
+      <p class="subtitle">A live view of MCP activity and access decisions.</p>
+    </div>
+    <button class="button button-secondary" type="button" (click)="load()">Refresh</button>
+  </header>
+  @if (error) {
+  <p class="error" role="alert">{{ error }}</p>
+  } @if (loading) {
+  <p class="loading">Loading dashboard…</p>
+  } @else if (stats) {
+  <section class="grid grid-metrics" aria-label="Today's metrics">
+    <article class="card">
+      <span class="metric-label">Tool calls today</span>
+      <p class="metric-value">{{ stats.callsToday }}</p>
+    </article>
+    <article class="card">
+      <span class="metric-label">Denied today</span>
+      <p class="metric-value">{{ stats.denialsToday }}</p>
+    </article>
+    <article class="card">
+      <span class="metric-label">Pending approvals</span>
+      <p class="metric-value">{{ stats.pendingApprovals }}</p>
+    </article>
+    <article class="card">
+      <span class="metric-label">Active users</span>
+      <p class="metric-value">{{ stats.activeUsers }}</p>
+    </article>
+  </section>
+
+  <section class="grid grid-two">
+    <article class="card">
+      <div class="section-title"><h2>Most-used tools</h2></div>
+      @if (stats.topTools.length) {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tool</th>
+              <th>Calls</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (tool of stats.topTools; track tool.toolName) {
+            <tr>
+              <td><code>{{ tool.toolName }}</code></td>
+              <td>{{ tool.calls }}</td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      } @else {
+      <p class="empty-state">No tool activity yet.</p>
+      }
+    </article>
+    <article class="card">
+      <div class="section-title"><h2>Recent activity</h2></div>
+      @if (stats.recentActivity.length) {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tool</th>
+              <th>Decision</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (activity of stats.recentActivity; track activity.id) {
+            <tr>
+              <td><code>{{ activity.toolName }}</code></td>
+              <td>
+                <span class="badge" [class.badge-danger]="activity.decision === 'deny'"
+                  >{{ activity.decision }}</span
+                >
+              </td>
+              <td>{{ activity.createdAt | date: 'short' }}</td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      } @else {
+      <p class="empty-state">No recent events.</p>
+      }
+    </article>
+  </section>
+  }
+</main>

@@ -1,0 +1,215 @@
+<main class="page">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow">MCP infrastructure</p>
+      <h1>Servers & tools</h1>
+      <p class="subtitle">Register upstream MCP servers and review tools before enabling them.</p>
+    </div>
+    <button class="button button-secondary" type="button" (click)="load()">Refresh</button>
+  </header>
+  @if (error) {
+  <p class="error" role="alert">{{ error }}</p>
+  } @if (message) {
+  <p class="notice" role="status">{{ message }}</p>
+  }
+  <section class="card">
+    <div class="section-title">
+      <div>
+        <h2>Register an MCP server</h2>
+        <p class="field-hint">Credentials are encrypted by the server and never returned.</p>
+      </div>
+    </div>
+    <form (ngSubmit)="register()">
+      <div class="form-grid">
+        <div class="field">
+          <label for="serverName">Name</label>
+          <input id="serverName" name="name" required maxlength="100" [(ngModel)]="serverName" />
+        </div>
+        <div class="field">
+          <label for="serverPrefix">Tool prefix</label>
+          <input
+            id="serverPrefix"
+            name="prefix"
+            required
+            pattern="[a-z][a-z0-9_-]{1,31}"
+            [(ngModel)]="prefix"
+          />
+        </div>
+        <div class="field">
+          <label for="environment">Environment</label>
+          <select id="environment" name="environment" [(ngModel)]="environment">
+            <option value="development">Development</option>
+            <option value="staging">Staging</option>
+            <option value="production">Production</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="transport">Transport</label>
+          <select id="transport" name="transport" [(ngModel)]="transport">
+            <option value="http">Streamable HTTP</option>
+            <option value="stdio">stdio</option>
+          </select>
+        </div>
+        @if (transport === 'http') {
+        <div class="field field-full">
+          <label for="serverUrl">Server URL</label>
+          <input id="serverUrl" name="url" type="url" required [(ngModel)]="url" />
+          <span class="field-hint">Production HTTP upstreams must use HTTPS.</span>
+        </div>
+        } @else {
+        <div class="field">
+          <label for="command">Command</label>
+          <input id="command" name="command" required [(ngModel)]="command" />
+        </div>
+        <div class="field">
+          <label for="args">Arguments (JSON array)</label>
+          <input id="args" name="args" required [(ngModel)]="args" />
+        </div>
+        }
+        <div class="field field-full">
+          <label for="credentials">Credentials (JSON object)</label>
+          <textarea
+            id="credentials"
+            name="credentials"
+            [(ngModel)]="credentials"
+            spellcheck="false"
+          ></textarea>
+          <span class="field-hint"
+            >For HTTP, use header names as keys. For stdio, use environment variable names.</span
+          >
+        </div>
+      </div>
+      <div class="form-actions"><button class="button" type="submit">Register server</button></div>
+    </form>
+  </section>
+
+  <section class="card" style="margin-top: 1rem">
+    <div class="section-title"><h2>Registered servers</h2></div>
+    @if (loading) {
+    <p class="loading">Loading servers…</p>
+    } @else if (servers.length) {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Prefix</th>
+            <th>Environment</th>
+            <th>Transport</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (server of servers; track server.id) {
+          <tr>
+            <td>{{ server.name }}</td>
+            <td><code>{{ server.prefix }}</code></td>
+            <td>{{ server.environment }}</td>
+            <td>{{ server.configuration.transport }}</td>
+            <td class="table-actions">
+              <button class="button button-secondary" type="button" (click)="showTools(server)">
+                View tools
+              </button>
+              <button class="button button-secondary" type="button" (click)="discover(server)">
+                Discover
+              </button>
+              <button
+                class="button button-quiet"
+                type="button"
+                (click)="selectCredentialServer(server)"
+              >
+                Replace credentials
+              </button>
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    } @else {
+    <p class="empty-state">No MCP servers registered.</p>
+    }
+  </section>
+
+  @if (credentialServerId) {
+  <section class="card" style="margin-top: 1rem">
+    <div class="section-title">
+      <div>
+        <h2>Replace credentials · {{ credentialServerName }}</h2>
+        <p class="field-hint">
+          Existing credentials cannot be read. Enter the complete replacement set; it will be
+          encrypted before storage.
+        </p>
+      </div>
+    </div>
+    <form class="stack" (ngSubmit)="replaceCredentials()">
+      <div class="field">
+        <label for="replacementCredentials">Credentials (JSON object)</label>
+        <textarea
+          id="replacementCredentials"
+          name="replacementCredentials"
+          [(ngModel)]="replacementCredentials"
+          spellcheck="false"
+        ></textarea>
+      </div>
+      <div class="form-actions">
+        <button class="button" type="submit">Save credentials</button>
+        <button class="button button-secondary" type="button" (click)="credentialServerId = ''">
+          Cancel
+        </button>
+      </div>
+    </form>
+  </section>
+  } @if (selectedServerId) {
+  <section class="card" style="margin-top: 1rem">
+    <div class="section-title">
+      <div>
+        <h2>Discovered tools</h2>
+        <p class="field-hint">New or changed tools remain disabled until an admin reviews them.</p>
+      </div>
+    </div>
+    @if (tools.length) {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tool</th>
+            <th>Description</th>
+            <th>Risk</th>
+            <th>Enabled</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (tool of tools; track tool.name) {
+          <tr>
+            <td><code>{{ tool.name }}</code></td>
+            <td>{{ tool.description || '—' }}</td>
+            <td>
+              <select [name]="'risk-' + tool.name" [(ngModel)]="tool.riskLevel">
+                <option [ngValue]="null">Unrated</option>
+                <option value="LOW">Low</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="HIGH">High</option>
+                <option value="CRITICAL">Critical</option>
+              </select>
+            </td>
+            <td>
+              <input [name]="'enabled-' + tool.name" type="checkbox" [(ngModel)]="tool.enabled" />
+            </td>
+            <td>
+              <button class="button button-secondary" type="button" (click)="updateTool(tool)">
+                Save
+              </button>
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    } @else {
+    <p class="empty-state">No tools have been discovered for this server.</p>
+    }
+  </section>
+  }
+</main>

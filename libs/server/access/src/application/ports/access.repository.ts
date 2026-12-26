@@ -13,6 +13,11 @@ export interface AccessRole {
   readonly isAdmin: boolean;
 }
 
+export interface AccessUserRole {
+  readonly role: string;
+  readonly expiresAt: Date | null;
+}
+
 export interface AccessPermission extends PolicyPermission {
   readonly id: string;
 }
@@ -32,6 +37,7 @@ export abstract class AccessRepository {
   abstract listPermissions(): Promise<AccessPermission[]>;
   abstract createPermission(permission: CreateAccessPermission): Promise<string | undefined>;
   abstract deletePermission(permissionId: string): Promise<boolean>;
+  abstract listUserRoles(userId: string): Promise<AccessUserRole[]>;
   abstract assignUserRole(
     userId: string,
     roleKey: string,

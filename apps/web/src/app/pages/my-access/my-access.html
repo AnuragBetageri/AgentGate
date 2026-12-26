@@ -1,0 +1,188 @@
+<main class="page">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow">Personal settings</p>
+      <h1>My access</h1>
+      <p class="subtitle">Review your effective policies and manage your agent tokens.</p>
+    </div>
+    <button class="button button-secondary" type="button" (click)="load()">Refresh</button>
+  </header>
+  @if (error) {
+  <p class="error" role="alert">{{ error }}</p>
+  } @if (message) {
+  <p class="notice" role="status">{{ message }}</p>
+  } @if (loading) {
+  <p class="loading">Loading your access…</p>
+  } @else {
+  <section class="grid grid-two">
+    <article class="card">
+      <div class="section-title"><h2>Effective roles</h2></div>
+      @if (roles.length) {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Role</th>
+              <th>Inherited depth</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (role of roles; track role.key) {
+            <tr>
+              <td>{{ role.key }}</td>
+              <td>{{ role.depth === 0 ? 'Direct' : role.depth }}</td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      } @else {
+      <p class="empty-state">No active MCP roles are assigned.</p>
+      }
+    </article>
+    <article class="card">
+      <div class="section-title"><h2>Effective tool policies</h2></div>
+      @if (permissions.length) {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Role</th>
+              <th>Tool pattern</th>
+              <th>Effect</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (permission of permissions; track $index) {
+            <tr>
+              <td>{{ permission.role }}</td>
+              <td><code>{{ permission.toolPattern }}</code></td>
+              <td>
+                <span
+                  class="badge"
+                  [class.badge-success]="permission.effect === 'ALLOW'"
+                  [class.badge-warning]="permission.effect === 'APPROVAL_REQUIRED'"
+                  [class.badge-danger]="permission.effect === 'DENY'"
+                >
+                  {{ permission.effect }}
+                </span>
+                @if (permission.approverRole) {
+                <small class="muted"> · {{ permission.approverRole }}</small> }
+              </td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      } @else {
+      <p class="empty-state">No effective tool policies are configured for your roles.</p>
+      }
+      <p class="field-hint">Argument-based rules can further restrict a policy at call time.</p>
+    </article>
+  </section>
+
+  <section class="grid grid-two" style="margin-top: 1rem">
+    <article class="card">
+      <div class="section-title"><h2>Agent tokens</h2></div>
+      <form class="inline-form" (ngSubmit)="createToken()">
+        <div class="field">
+          <label for="tokenName">Token name</label>
+          <input id="tokenName" name="tokenName" required maxlength="100" [(ngModel)]="tokenName" />
+        </div>
+        <div class="field">
+          <label for="tokenExpiry">Expires</label>
+          <input
+            id="tokenExpiry"
+            name="tokenExpiry"
+            type="datetime-local"
+            required
+            [(ngModel)]="expiresAt"
+          />
+        </div>
+        <button class="button" type="submit">Create token</button>
+      </form>
+      @if (newToken) {
+      <div class="stack" style="margin-top: 1rem">
+        <p class="notice">This secret is shown once. Save it before leaving this page.</p>
+        <pre>{{ newToken }}</pre>
+        <div class="form-actions">
+          <button
+            class="button button-secondary"
+            type="button"
+            (click)="copyConnection(vsCodeSnippet)"
+          >
+            Copy VS Code settings
+          </button>
+        </div>
+        <details>
+          <summary>VS Code</summary>
+          <pre>{{ vsCodeSnippet }}</pre>
+        </details>
+        <details>
+          <summary>Cursor</summary>
+          <pre>{{ cursorSnippet }}</pre>
+          <button
+            class="button button-secondary"
+            type="button"
+            (click)="copyConnection(cursorSnippet)"
+          >
+            Copy Cursor settings
+          </button>
+        </details>
+        <details>
+          <summary>Claude Desktop</summary>
+          <pre>{{ claudeSnippet }}</pre>
+          <button
+            class="button button-secondary"
+            type="button"
+            (click)="copyConnection(claudeSnippet)"
+          >
+            Copy Claude settings
+          </button>
+        </details>
+      </div>
+      }
+      <div class="table-wrap" style="margin-top: 1rem">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Expires</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (token of tokens; track token.id) {
+            <tr>
+              <td>{{ token.name }}</td>
+              <td>{{ token.expiresAt | date: 'mediumDate' }}</td>
+              <td>{{ token.revokedAt ? 'Revoked' : 'Active' }}</td>
+              <td>
+                @if (!token.revokedAt) {
+                <button class="button button-quiet" type="button" (click)="revokeToken(token.id)">
+                  Revoke
+                </button>
+                }
+              </td>
+            </tr>
+            } @empty {
+            <tr>
+              <td colspan="4" class="empty-state">No tokens created.</td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </article>
+    <article class="card">
+      <div class="section-title"><h2>Connect an MCP client</h2></div>
+      <p class="muted">Create a token, then add its connection settings to your MCP client.</p>
+      <p class="field-hint">
+        The local development gateway URL is used in the generated settings. Change it if your
+        server is hosted elsewhere.
+      </p>
+    </article>
+  </section>
+  }
+</main>

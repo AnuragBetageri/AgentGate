@@ -1,0 +1,41 @@
+<main class="login-wrap">
+  <section class="login-card">
+    <a class="brand login-brand" routerLink="/login">
+      <span class="brand-mark">A</span>
+      <span>AgentGate</span>
+    </a>
+    <p class="eyebrow">MCP SECURITY CONSOLE</p>
+    <h1>Welcome back</h1>
+    <p class="subtitle">Sign in to manage your access and tools.</p>
+    @if (error) {
+    <p class="error" role="alert">{{ error }}</p>
+    }
+    <form class="stack" (ngSubmit)="submit()">
+      <div class="field">
+        <label for="email">Work email</label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          autocomplete="username"
+          required
+          [(ngModel)]="email"
+        />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          required
+          [(ngModel)]="password"
+        />
+      </div>
+      <button class="button" type="submit" [disabled]="loading">
+        {{ loading ? 'Signing in…' : 'Sign in' }}
+      </button>
+    </form>
+  </section>
+</main>

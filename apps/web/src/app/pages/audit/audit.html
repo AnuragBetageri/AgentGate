@@ -1,0 +1,102 @@
+<main class="page">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow">Governance & traceability</p>
+      <h1>Audit explorer</h1>
+      <p class="subtitle">Search append-only records of tool calls and policy decisions.</p>
+    </div>
+    <button class="button button-secondary" type="button" (click)="search()">Refresh</button>
+  </header>
+  @if (error) {
+  <p class="error" role="alert">{{ error }}</p>
+  }
+  <section class="card">
+    <div class="section-title"><h2>Filters</h2></div>
+    <form (ngSubmit)="search()">
+      <div class="form-grid">
+        <div class="field">
+          <label for="userId">User ID</label
+          ><input id="userId" name="userId" [(ngModel)]="userId" placeholder="UUID" />
+        </div>
+        <div class="field">
+          <label for="toolName">Tool</label
+          ><input
+            id="toolName"
+            name="toolName"
+            [(ngModel)]="toolName"
+            placeholder="pgdemo__query"
+          />
+        </div>
+        <div class="field">
+          <label for="decision">Decision</label>
+          <select id="decision" name="decision" [(ngModel)]="decision">
+            <option value="">All decisions</option>
+            <option value="allow">Allow</option>
+            <option value="deny">Deny</option>
+            <option value="approval_required">Approval required</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="from">From</label
+          ><input id="from" name="from" type="datetime-local" [(ngModel)]="from" />
+        </div>
+        <div class="field">
+          <label for="to">To</label
+          ><input id="to" name="to" type="datetime-local" [(ngModel)]="to" />
+        </div>
+      </div>
+      <div class="form-actions"><button class="button" type="submit">Apply filters</button></div>
+    </form>
+  </section>
+  <section class="card" style="margin-top: 1rem">
+    <div class="section-title">
+      <div>
+        <h2>Audit events</h2>
+        <p class="field-hint">Newest first · up to 50 records per page</p>
+      </div>
+    </div>
+    @if (loading) {
+    <p class="loading">Searching audit events…</p>
+    } @else if (page; as currentPage) { @if (currentPage.items.length) {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>User</th>
+            <th>Tool</th>
+            <th>Decision</th>
+            <th>Outcome</th>
+            <th>Reason</th>
+            <th>Latency</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (event of currentPage.items; track event.id) {
+          <tr>
+            <td>{{ event.createdAt | date: 'short' }}</td>
+            <td>
+              <code>{{ event.userId }}</code
+              ><small class="muted"><br />Token: {{ event.tokenId || '—' }}</small>
+            </td>
+            <td><code>{{ event.toolName }}</code></td>
+            <td>{{ event.decision }}</td>
+            <td>{{ event.outcome }}</td>
+            <td>{{ event.reason }}</td>
+            <td>{{ event.latencyMs }} ms</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (currentPage.nextCursor; as cursor) {
+    <div class="form-actions">
+      <button class="button button-secondary" type="button" (click)="search(cursor)">
+        Next page
+      </button>
+    </div>
+    } } @else {
+    <p class="empty-state">No events match these filters.</p>
+    } }
+  </section>
+</main>

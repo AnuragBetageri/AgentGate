@@ -4,11 +4,11 @@ import { IdentityModule } from '@agentgate/server-identity';
 import { AccessPolicyService } from './application/access-policy.service';
 import { AccessRepository } from './application/ports/access.repository';
 import { PostgresAccessRepository } from './infrastructure/postgres-access.repository';
-import { AccessController } from './interface/access.controller';
+import { AccessController, CurrentAccessController } from './interface/access.controller';
 
 @Module({
   imports: [DatabaseModule, IdentityModule],
-  controllers: [AccessController],
+  controllers: [AccessController, CurrentAccessController],
   providers: [
     {
       provide: AccessRepository,

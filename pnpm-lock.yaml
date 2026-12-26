@@ -215,6 +215,9 @@ importers:
       '@nestjs/platform-express':
         specifier: ^12.0.0
         version: 12.7.3(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.7.3)(rxjs@7.8.2)(supports-color@8.1.1)
+      argon2:
+        specifier: 0.45.3
+        version: 0.45.3
       axios:
         specifier: ^1.6.0
         version: 1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
@@ -432,6 +435,15 @@ importers:
 
   apps/server:
     dependencies:
+      '@agentgate/server-access':
+        specifier: workspace:*
+        version: link:../../libs/server/access
+      '@agentgate/server-db':
+        specifier: workspace:*
+        version: link:../../libs/server/db
+      '@agentgate/server-identity':
+        specifier: workspace:*
+        version: link:../../libs/server/identity
       '@agentgate/server-mcp-proxy':
         specifier: workspace:*
         version: link:../../libs/server/mcp-proxy
@@ -447,6 +459,9 @@ importers:
       '@nestjs/platform-express':
         specifier: ^12.0.0
         version: 12.7.3(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.7.3)(rxjs@7.8.2)(supports-color@8.1.1)
+      helmet:
+        specifier: ^9.0.0
+        version: 9.0.0
       nestjs-pino:
         specifier: ^5.3.2
         version: 5.3.2(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.7.3)(pino-http@11.0.0)(pino@10.4.0)(rxjs@7.8.2)
@@ -460,21 +475,24 @@ importers:
         specifier: ^2.3.0
         version: 2.9.1
     devDependencies:
-      '@agentgate/server-db':
-        specifier: workspace:*
-        version: link:../../libs/server/db
-      '@agentgate/server-identity':
-        specifier: workspace:*
-        version: link:../../libs/server/identity
       '@agentgate/server-testing':
         specifier: workspace:*
         version: link:../../libs/server/testing
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.3
+        version: 1.32.3(supports-color@8.1.1)(zod@4.6.7)
       '@nestjs/testing':
         specifier: ^12.0.0
         version: 12.7.3(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1))(@nestjs/core@12.7.3)(@nestjs/platform-express@12.7.3)
       '@testcontainers/postgresql':
         specifier: ^12.2.3
         version: 12.2.3(bare-buffer@3.7.4)(supports-color@8.1.1)
+      tsx:
+        specifier: ^4.20.5
+        version: 4.23.16
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.19.5)(@vitest/coverage-v8@4.1.12)(jsdom@27.4.0(@noble/hashes@1.8.0)(supports-color@8.1.1))(vite@8.4.4(@types/node@24.19.5)(esbuild@0.27.7)(jiti@2.7.0)(less@4.8.1(supports-color@8.1.1))(sass-embedded@1.109.0)(sass@1.109.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
   libs/server/access:
     dependencies:
@@ -6226,6 +6244,10 @@ packages:
   he@1.2.0:
     resolution: {integrity: sha512-F/1DnUGPopORZi0ni+CvrCgHQ5FyEAHRLSApuYWMmrbSwoN2Mn/7k+Gl38gJnR7yyDZk6WLXwiGod1JOWNDKGw==}
     hasBin: true
+
+  helmet@9.0.0:
+    resolution: {integrity: sha512-qUB7OsI+3U0xCSYLJZE10TwIwG+I87WtJYUhSc/A/uEiWMYW8y425Ey8OODnZXm+P8WCr8qdtWEMHnH2D/bgfg==}
+    engines: {node: '>=22.0.0'}
 
   hono@4.13.27:
     resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
@@ -15002,6 +15024,8 @@ snapshots:
       function-bind: 1.1.2
 
   he@1.2.0: {}
+
+  helmet@9.0.0: {}
 
   hono@4.13.27: {}
 

@@ -122,6 +122,12 @@ export class AccessController {
     }
   }
 
+  @Get('users/:userId/roles')
+  listUserRoles(@Param('userId') rawUserId: string) {
+    const userId = parse(userIdSchema, rawUserId);
+    return this.repository.listUserRoles(userId);
+  }
+
   @Put('users/:userId/roles/:roleKey')
   async assignRole(
     @Param('userId') rawUserId: string,
@@ -157,6 +163,25 @@ export class AccessController {
     if (!(await this.repository.revokeUserRole(userId, roleKey))) {
       throw new NotFoundException('User role grant not found');
     }
+  }
+}
+
+@Controller('access')
+@UseGuards(ConsoleAuthGuard, PasswordChangedGuard)
+export class CurrentAccessController {
+  constructor(@Inject(AccessRepository) private readonly repository: AccessRepository) {}
+
+  @Get('me')
+  async current(@Req() request: ConsoleRequest) {
+    const userId = request.consoleUser?.id;
+    if (!userId) {
+      throw new Error('Console authentication guard did not attach the authenticated user');
+    }
+    const snapshot = await this.repository.loadPolicySnapshot(userId);
+    return {
+      roles: Object.entries(snapshot.roleDepths).map(([key, depth]) => ({ key, depth })),
+      permissions: snapshot.permissions,
+    };
   }
 }
 
