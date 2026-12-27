@@ -17,6 +17,7 @@
     "src/**/*.spec.js",
     "src/**/*.test.jsx",
     "src/**/*.spec.jsx",
+    "src/**/*.int-spec.ts",
     "src/**/*.d.ts"
   ]
 }

@@ -6,6 +6,7 @@
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
   "dependencies": {
+    "@agentgate/server-approval": "workspace:*",
     "@agentgate/server-access": "workspace:*",
     "@agentgate/server-audit": "workspace:*",
     "@agentgate/server-identity": "workspace:*",

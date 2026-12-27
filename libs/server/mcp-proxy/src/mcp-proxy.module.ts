@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ApprovalModule, ApprovalService } from '@agentgate/server-approval';
 import { AuditModule, AuditWriter } from '@agentgate/server-audit';
 import { AccessModule, AccessPolicyService } from '@agentgate/server-access';
 import { AgentTokenAuthenticator, IdentityModule } from '@agentgate/server-identity';
@@ -13,6 +14,7 @@ function createGatewayDependencies(
   authenticator: AgentTokenAuthenticator,
   accessPolicy: AccessPolicyService,
   serverRegistry: ServerRegistryService,
+  approvals: ApprovalService,
 ): McpGatewayDependencies {
   if (!loadEnvironment().databaseUrl) {
     throw new Error('AG_DATABASE_URL is required for the MCP gateway');
@@ -22,17 +24,24 @@ function createGatewayDependencies(
     auditWriter,
     authenticator,
     accessPolicy,
+    approvals,
   );
 }
 
 @Module({
-  imports: [AccessModule, AuditModule, IdentityModule, RegistryModule],
+  imports: [AccessModule, ApprovalModule, AuditModule, IdentityModule, RegistryModule],
   controllers: [McpGatewayController],
   providers: [
     {
       provide: McpGatewayDependencies,
       useFactory: createGatewayDependencies,
-      inject: [AuditWriter, AgentTokenAuthenticator, AccessPolicyService, ServerRegistryService],
+      inject: [
+        AuditWriter,
+        AgentTokenAuthenticator,
+        AccessPolicyService,
+        ServerRegistryService,
+        ApprovalService,
+      ],
     },
   ],
 })

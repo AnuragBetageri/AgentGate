@@ -7,7 +7,14 @@
   "types": "./src/index.d.ts",
   "dependencies": {
     "@agentgate/server-db": "workspace:*",
+    "@agentgate/server-identity": "workspace:*",
+    "@agentgate/server-testing": "workspace:*",
     "@nestjs/common": "^12.0.0",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7",
     "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "vitest": "^4.1.12"
   }
 }

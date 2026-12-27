@@ -5,17 +5,20 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import type { AuditWriter } from '@agentgate/server-audit';
+import type { ApprovalService } from '@agentgate/server-approval';
 import type { AccessPolicyService } from '@agentgate/server-access';
 import { CallMcpToolUseCase } from '../application/call-mcp-tool.use-case';
 import type { McpToolRegistry } from '../application/ports/mcp-tool-registry';
 
 export function createMcpGatewayServer(
   agentId: string,
+  tokenId: string,
   registry: McpToolRegistry,
   auditWriter: AuditWriter,
   accessPolicy: AccessPolicyService,
+  approvals: ApprovalService,
 ): Server {
-  const callTool = new CallMcpToolUseCase(registry, auditWriter, accessPolicy);
+  const callTool = new CallMcpToolUseCase(registry, auditWriter, accessPolicy, approvals);
   const server = new Server(
     { name: 'agentgate', version: '0.1.0' },
     { capabilities: { tools: {} } },
@@ -47,6 +50,7 @@ export function createMcpGatewayServer(
   server.setRequestHandler(CallToolRequestSchema, (request) =>
     callTool.execute({
       agentId,
+      tokenId,
       toolName: request.params.name,
       arguments: request.params.arguments ?? {},
     }),

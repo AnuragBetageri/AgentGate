@@ -22,6 +22,8 @@ import { configureApp } from './configure-app';
 const agentToken = `ag_${'A'.repeat(43)}`;
 const adminEmail = 'admin@agentgate.test';
 const adminPassword = 'temporary-admin-password';
+const approverEmail = 'approver@agentgate.test';
+const approverPassword = 'temporary-approver-password';
 const jwtSecret = 'integration-jwt-secret-with-at-least-thirty-two-bytes';
 const credentialEncryptionKey = Buffer.alloc(32, 19).toString('base64');
 
@@ -32,7 +34,9 @@ describe('MCP gateway integration', () => {
   let baseUrl: string;
   let apiUrl: string;
   let gatewayUserId: string;
+  let gatewayTokenId: string;
   let adminUserId: string;
+  let approverUserId: string;
   let upstreams: Array<{ readonly url: string; close(): Promise<void> }>;
   let previousEnvironment: Record<string, string | undefined>;
 
@@ -66,6 +70,23 @@ describe('MCP gateway integration', () => {
     }
     adminUserId = seededAdmin.id;
 
+    const approverHash = await new Argon2PasswordHasher().hash(approverPassword);
+    const approver = await database.pool.query<{ id: string }>(
+      `INSERT INTO users (email, password_hash, console_role, must_change_password)
+       VALUES ($1, $2, 'approver', false) RETURNING id`,
+      [approverEmail, approverHash],
+    );
+    const seededApprover = approver.rows[0];
+    if (!seededApprover) {
+      throw new Error('Failed to seed the integration approver');
+    }
+    approverUserId = seededApprover.id;
+    await database.pool.query(
+      `INSERT INTO user_roles (user_id, role_id, granted_by)
+       SELECT $1, role.id, $2 FROM roles role WHERE role.key = 'LEAD_DEVELOPER'`,
+      [approverUserId, adminUserId],
+    );
+
     const gatewayUser = await database.pool.query<{ id: string }>(
       `INSERT INTO users (email, password_hash, console_role, must_change_password)
        VALUES ('gateway@agentgate.test', 'unused-integration-hash', 'member', false)
@@ -82,6 +103,15 @@ describe('MCP gateway integration', () => {
       [gatewayUserId, adminUserId],
     );
     await database.pool.query(
+      `INSERT INTO role_permissions
+         (role_id, tool_pattern, effect, argument_rules, approver_role_id, reason)
+       SELECT requester_role.id, 'pgdemo__query', 'APPROVAL_REQUIRED',
+              '[{"argument":"sql","operator":"SQL_STATEMENT_IN","value":["DELETE"]}]'::jsonb,
+              approver_role.id, 'Database deletion requires review'
+       FROM roles requester_role CROSS JOIN roles approver_role
+       WHERE requester_role.key = 'INTERN' AND approver_role.key = 'LEAD_DEVELOPER'`,
+    );
+    await database.pool.query(
       `INSERT INTO role_permissions (role_id, tool_pattern, effect, argument_rules)
        SELECT role.id, permission.tool_pattern, permission.effect, permission.argument_rules::jsonb
        FROM roles role
@@ -95,11 +125,16 @@ describe('MCP gateway integration', () => {
        ) AS permission(tool_pattern, effect, argument_rules)
        WHERE role.key = 'INTERN'`,
     );
-    await database.pool.query(
+    const gatewayToken = await database.pool.query<{ id: string }>(
       `INSERT INTO agent_tokens (user_id, name, token_hash, expires_at)
-       VALUES ($1, 'integration gateway', $2, now() + interval '1 hour')`,
+       VALUES ($1, 'integration gateway', $2, now() + interval '1 hour')
+       RETURNING id`,
       [gatewayUserId, hashAgentToken(agentToken)],
     );
+    gatewayTokenId = gatewayToken.rows[0]?.id ?? '';
+    if (!gatewayTokenId) {
+      throw new Error('Failed to seed the integration agent token');
+    }
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -300,36 +335,179 @@ describe('MCP gateway integration', () => {
       expect(stdioResult.content).toEqual([{ type: 'text', text: '[{"one":1}]' }]);
 
       const audit = await database.pool.query(
-        `SELECT agent_id, server_prefix, tool_name, decision, outcome
+        `SELECT agent_id, token_id, server_prefix, tool_name, decision, outcome,
+                reason, latency_ms
          FROM audit_events
          WHERE tool_name = $1`,
         ['pgdemo__query'],
       );
-      expect(audit.rows).toEqual([
+      expect(audit.rows).toMatchObject([
         {
           agent_id: gatewayUserId,
+          token_id: gatewayTokenId,
           server_prefix: 'pgdemo',
           tool_name: 'pgdemo__query',
           decision: 'allow',
           outcome: 'success',
+          reason: 'Tool call succeeded',
+          latency_ms: expect.any(Number),
         },
       ]);
 
       const denied = await client.callTool({
-        name: 'pgdemo__query',
+        name: 'pgstdio__query',
         arguments: { sql: 'DELETE FROM users' },
       });
       expect(denied.isError).toBe(true);
       expect(denied.content).toContainEqual(
         expect.objectContaining({
-          text: expect.stringContaining('Denied by AgentGate: No permission allows pgdemo__query'),
+          text: expect.stringContaining('Denied by AgentGate: No permission allows pgstdio__query'),
         }),
       );
       const denialAudit = await database.pool.query(
         `SELECT decision, outcome FROM audit_events WHERE tool_name = $1 AND decision = 'deny'`,
-        ['pgdemo__query'],
+        ['pgstdio__query'],
       );
       expect(denialAudit.rows).toEqual([{ decision: 'deny', outcome: 'failure' }]);
+
+      const approverLogin = await fetch(`${apiUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: approverEmail, password: approverPassword }),
+      });
+      expect(approverLogin.status).toBe(200);
+      const approverSession = (await approverLogin.json()) as { accessToken: string };
+      const approverAuthorization = { authorization: `Bearer ${approverSession.accessToken}` };
+
+      const pendingCall = await client.callTool({
+        name: 'pgdemo__query',
+        arguments: { sql: 'DELETE FROM users' },
+      });
+      expect(pendingCall.isError).toBe(true);
+      const pendingMessage = String(
+        pendingCall.content[0]?.type === 'text' ? pendingCall.content[0].text : '',
+      );
+      const requestNumber = /Approval request #(\d+) is pending/.exec(pendingMessage)?.[1];
+      expect(requestNumber).toBeDefined();
+      expect(pendingMessage).toContain('LEAD_DEVELOPER');
+
+      const inboxResponse = await fetch(`${apiUrl}/approvals`, {
+        headers: approverAuthorization,
+      });
+      expect(inboxResponse.status).toBe(200);
+      expect(await inboxResponse.json()).toEqual([
+        expect.objectContaining({
+          requestNumber,
+          requesterEmail: 'gateway@agentgate.test',
+          toolName: 'pgdemo__query',
+          approverRole: 'LEAD_DEVELOPER',
+        }),
+      ]);
+
+      const unqualifiedDecision = await fetch(`${apiUrl}/approvals/${requestNumber}/decision`, {
+        method: 'POST',
+        headers: { ...approverAuthorization, 'content-type': 'application/json' },
+        body: JSON.stringify({ decision: 'APPROVE', comment: 'Reviewed for the demo' }),
+      });
+      expect(unqualifiedDecision.status).toBe(200);
+      expect(await unqualifiedDecision.json()).toMatchObject({
+        requestNumber,
+        status: 'APPROVED',
+        decidedBy: approverUserId,
+        decisionComment: 'Reviewed for the demo',
+      });
+
+      const retriedCall = await client.callTool({
+        name: 'pgdemo__query',
+        arguments: { sql: 'DELETE FROM users' },
+      });
+      expect(retriedCall.isError).not.toBe(true);
+      expect(retriedCall.content).toEqual([
+        { type: 'text', text: '[{"source":"primary","sql":"DELETE FROM users"}]' },
+      ]);
+
+      const repeatedCall = await client.callTool({
+        name: 'pgdemo__query',
+        arguments: { sql: 'DELETE FROM users' },
+      });
+      expect(repeatedCall.isError).toBe(true);
+      expect(repeatedCall.content).toContainEqual(
+        expect.objectContaining({ text: expect.stringContaining('has already been used') }),
+      );
+      const approvalAudit = await database.pool.query(
+        `SELECT decision, outcome FROM audit_events
+         WHERE tool_name = 'pgdemo__query' AND decision = 'approval_required'
+         ORDER BY outcome`,
+      );
+      expect(approvalAudit.rows).toEqual([
+        { decision: 'approval_required', outcome: 'failure' },
+        { decision: 'approval_required', outcome: 'pending' },
+      ]);
+      const approvedCallAudit = await database.pool.query(
+        `SELECT count(*)::int AS count FROM audit_events
+         WHERE tool_name = 'pgdemo__query' AND decision = 'allow' AND outcome = 'success'`,
+      );
+      expect(approvedCallAudit.rows[0]?.count).toBe(2);
+
+      const searchUrl = new URL(`${apiUrl}/audit`);
+      searchUrl.searchParams.set('userId', gatewayUserId);
+      searchUrl.searchParams.set('toolName', 'pgdemo__query');
+      searchUrl.searchParams.set('from', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+      searchUrl.searchParams.set('to', new Date(Date.now() + 60_000).toISOString());
+      searchUrl.searchParams.set('limit', '2');
+      const auditFirstPageResponse = await fetch(searchUrl, { headers: adminAuthorization });
+      expect(auditFirstPageResponse.status).toBe(200);
+      const auditFirstPage = (await auditFirstPageResponse.json()) as {
+        items: Array<{ id: string; tokenId: string; reason: string; latencyMs: number }>;
+        nextCursor: string | null;
+      };
+      expect(auditFirstPage.items).toHaveLength(2);
+      expect(auditFirstPage.items[0]).toMatchObject({
+        tokenId: gatewayTokenId,
+        reason: expect.any(String),
+        latencyMs: expect.any(Number),
+      });
+      expect(auditFirstPage.nextCursor).toBeTruthy();
+
+      const auditNextPageUrl = new URL(searchUrl);
+      if (!auditFirstPage.nextCursor) {
+        throw new Error('Expected the first audit page to include a cursor');
+      }
+      auditNextPageUrl.searchParams.set('cursor', auditFirstPage.nextCursor);
+      const auditSecondPageResponse = await fetch(auditNextPageUrl, {
+        headers: adminAuthorization,
+      });
+      expect(auditSecondPageResponse.status).toBe(200);
+      const auditSecondPage = (await auditSecondPageResponse.json()) as {
+        items: Array<{ id: string }>;
+        nextCursor: string | null;
+      };
+      expect(auditSecondPage.items).toHaveLength(2);
+      expect(auditSecondPage.items.map((item) => item.id)).not.toContain(
+        auditFirstPage.items[0]?.id,
+      );
+      expect(auditSecondPage.nextCursor).toBeNull();
+
+      const dashboardResponse = await fetch(`${apiUrl}/dashboard`, {
+        headers: adminAuthorization,
+      });
+      expect(dashboardResponse.status).toBe(200);
+      expect(await dashboardResponse.json()).toMatchObject({
+        callsToday: expect.any(Number),
+        denialsToday: expect.any(Number),
+        pendingApprovals: 0,
+        activeUsers: 3,
+        topTools: expect.arrayContaining([
+          expect.objectContaining({ toolName: 'pgdemo__query', calls: expect.any(Number) }),
+        ]),
+        recentActivity: expect.arrayContaining([
+          expect.objectContaining({
+            tokenId: gatewayTokenId,
+            reason: expect.any(String),
+            latencyMs: expect.any(Number),
+          }),
+        ]),
+      });
 
       const disableTool = await fetch(`${apiUrl}/servers/${registered[1]?.id}/tools/query`, {
         method: 'PATCH',
