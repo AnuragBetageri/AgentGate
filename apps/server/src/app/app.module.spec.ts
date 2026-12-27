@@ -9,11 +9,8 @@ describe('AppModule', () => {
 
   beforeAll(async () => {
     vi.stubEnv('AG_DATABASE_URL', 'postgresql://agentgate:agentgate_dev@localhost:5432/agentgate');
-    vi.stubEnv(
-      'AG_DEMO_DATABASE_URL',
-      'postgresql://demo_reader:demo_reader_dev@localhost:5432/agentgate_demo',
-    );
     vi.stubEnv('AG_JWT_SECRET', 'unit-test-jwt-secret-with-at-least-thirty-two-characters');
+    vi.stubEnv('AG_CREDENTIAL_ENCRYPTION_KEY', Buffer.alloc(32, 19).toString('base64'));
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     configureApp(app);

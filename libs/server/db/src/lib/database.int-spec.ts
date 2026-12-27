@@ -16,7 +16,7 @@ describe('database migrations', () => {
         'SELECT count(*)::int AS applied FROM "drizzle"."__drizzle_migrations"',
       );
 
-      expect(result.rows[0]?.applied).toBe(4);
+      expect(result.rows[0]?.applied).toBe(5);
 
       const roles = await database.pool.query<{ key: string; parent: string | null }>(
         `SELECT child.key, parent.key AS parent

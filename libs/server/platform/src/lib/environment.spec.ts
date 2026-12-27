@@ -13,24 +13,29 @@ describe('loadEnvironment', () => {
     expect(() => loadEnvironment({ AG_PORT: '70000' })).toThrow('Invalid AgentGate environment');
   });
 
-  it('accepts a JWT secret and parses configured upstream command arguments', () => {
+  it('accepts a JWT secret', () => {
     expect(
       loadEnvironment({
         AG_JWT_SECRET: 'a-local-jwt-secret-with-at-least-thirty-two-characters',
-        AG_DEMO_MCP_ARGS: '["--import","tsx","apps/demo-mcp-postgres/src/main.ts"]',
       }),
     ).toMatchObject({
       jwtSecret: 'a-local-jwt-secret-with-at-least-thirty-two-characters',
-      demoMcpArgs: ['--import', 'tsx', 'apps/demo-mcp-postgres/src/main.ts'],
     });
   });
 
-  it.each([
-    { AG_JWT_SECRET: 'short' },
-    { AG_DEMO_MCP_ARGS: 'not-json' },
-    { AG_DEMO_MCP_ARGS: '[]' },
-    { AG_DEMO_MCP_ARGS: '[1,2]' },
-  ])('rejects invalid gateway configuration: %s', (configuration) => {
-    expect(() => loadEnvironment(configuration)).toThrow('Invalid AgentGate environment');
+  it('accepts a base64-encoded AES-256 credential key', () => {
+    const credentialEncryptionKey = Buffer.alloc(32, 19).toString('base64');
+    expect(
+      loadEnvironment({ AG_CREDENTIAL_ENCRYPTION_KEY: credentialEncryptionKey }),
+    ).toMatchObject({
+      credentialEncryptionKey,
+    });
   });
+
+  it.each([{ AG_JWT_SECRET: 'short' }, { AG_CREDENTIAL_ENCRYPTION_KEY: 'too-short' }])(
+    'rejects invalid gateway configuration: %s',
+    (configuration) => {
+      expect(() => loadEnvironment(configuration)).toThrow('Invalid AgentGate environment');
+    },
+  );
 });
