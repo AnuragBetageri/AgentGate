@@ -1,0 +1,17 @@
+{
+  "name": "@agentgate/server-mcp-proxy",
+  "version": "0.0.1",
+  "private": true,
+  "type": "commonjs",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "dependencies": {
+    "@agentgate/server-access": "workspace:*",
+    "@agentgate/server-audit": "workspace:*",
+    "@agentgate/server-identity": "workspace:*",
+    "@agentgate/server-platform": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@nestjs/common": "^12.7.3",
+    "tslib": "^2.3.0"
+  }
+}

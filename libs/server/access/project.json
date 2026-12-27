@@ -1,0 +1,25 @@
+{
+  "name": "access",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/server/access/src",
+  "projectType": "library",
+  "tags": ["scope:server", "type:domain-module"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/server/access",
+        "main": "libs/server/access/src/index.ts",
+        "tsConfig": "libs/server/access/tsconfig.lib.json"
+      }
+    },
+    "int-test": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "vitest run --config libs/server/access/vitest.int.config.mts"
+      }
+    }
+  }
+}

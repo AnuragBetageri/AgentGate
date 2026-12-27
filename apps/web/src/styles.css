@@ -1,0 +1,12 @@
+@import '../../../libs/web/ui/src/lib/theme/tokens.css';
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  color: var(--ag-color-text);
+  background: var(--ag-color-surface-subtle);
+}

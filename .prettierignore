@@ -1,0 +1,11 @@
+node_modules
+dist
+tmp
+coverage
+.nx
+.agents
+Docs
+AGENTS.md
+pnpm-lock.yaml
+
+.angular

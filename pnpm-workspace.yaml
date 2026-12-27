@@ -1,0 +1,17 @@
+packages:
+  - apps/*
+  - apps/*-e2e
+  - libs/**
+allowBuilds:
+  '@parcel/watcher': true
+  nx: true
+  unrs-resolver: false
+  '@swc/core': false
+  '@nestjs/core': false
+  argon2: true
+  esbuild: false
+  cpu-features: false
+  lmdb: false
+  msgpackr-extract: false
+  protobufjs: false
+  ssh2: false
