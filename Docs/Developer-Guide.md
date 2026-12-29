@@ -113,8 +113,8 @@ pnpm nx serve server
 pnpm nx serve web
 ```
 
-Then open `http://localhost:4200`. In development, the Angular dev server proxies `/api/v1` to
-`http://localhost:3000` (see `apps/web/proxy.conf.json`).
+Then open `http://localhost:4200`. In development, the Angular dev server proxies `/api/v1` and
+`/mcp` to `http://localhost:3000` (see `apps/web/proxy.conf.json`).
 
 Both commands are **watch-mode servers**: they keep running and rebuild on changes. Stop them with
 `Ctrl+C`.
@@ -149,9 +149,54 @@ upstream: command `node`, arguments
 ### Connecting an MCP client
 
 Sign in to the console, open **My access**, create an agent token and copy the generated
-VS Code, Cursor or Claude Desktop settings. The client sends
-`Authorization: Bearer <token>` to `http://localhost:3000/mcp` (stateless Streamable HTTP, `POST`
-only).
+VS Code, Cursor or Claude Desktop settings. The snippets point at the console origin's `/mcp` path
+(`http://localhost:4200/mcp` in development, proxied to the server; the same origin in production).
+The client sends `Authorization: Bearer <token>` to that URL (stateless Streamable HTTP, `POST`
+only); `http://localhost:3000/mcp` also works directly in development.
+
+### Gateway controls
+
+Apply the database migrations before rolling out the new server. Teams are provisioned through the
+admin API under `/api/v1/access/teams`:
+
+| Method and path | Body / use |
+| --- | --- |
+| `GET /access/teams` | List teams and their IDs |
+| `POST /access/teams` | `{ "name": "Payments" }` |
+| `PUT /access/teams/:teamId/members/:userId` | `{ "canApprove": false }`; use `true` to designate an approver |
+| `DELETE /access/teams/:teamId/members/:userId` | Remove membership and its scoped access |
+| `PUT /access/teams/servers/:serverId` | `{ "teamId": "<uuid>" }`; set `null` to clear ownership |
+
+Paths in the table are relative to `/api/v1`. Team scoping applies at the connector boundary,
+not at the repo or schema argument boundary. Give each team its own connector with upstream
+credentials limited to resources it owns. Existing global roles still apply across connectors.
+Temporary grants cannot include admin roles and never confer the authority to approve other
+requests or tool calls.
+
+In **Roles & policies**, the top-level rules array means AND. `ALL` and `ANY` take a `rules`
+array; `NOT` takes a single `rule`. Scalar conditions use `argument`, `operator`, and `value`:
+`ARG_EQUALS`, `ARG_NOT_EQUALS`, `ARG_IN`, and `ARG_NOT_IN`. `ARG_GT`, `ARG_GTE`, `ARG_LT`, and
+`ARG_LTE` require a numeric value. Missing or incompatible input does not satisfy a negated
+comparison. `UTC_TIME_BETWEEN` takes `start` and `end` in `HH:mm` UTC; end is exclusive and windows
+may cross midnight. The existing `SQL_STATEMENT_IN` operator remains available.
+
+```json
+[
+  {
+    "operator": "ANY",
+    "rules": [
+      { "argument": "mode", "operator": "ARG_IN", "value": ["preview", "summary"] },
+      { "operator": "UTC_TIME_BETWEEN", "start": "09:00", "end": "17:00" }
+    ]
+  }
+]
+```
+
+DLP recognizes common plaintext credential patterns, credential-named JSON fields, emails, common
+phone formats, and Luhn-valid card numbers. It is best-effort: it does not decode binary or encoded
+payloads, and it does not replace upstream access controls. MCP limits use one-minute PostgreSQL
+buckets shared by all instances; use trusted ingress limits for login, console API and unauthenticated
+traffic.
 
 ## 5. Load demo data
 

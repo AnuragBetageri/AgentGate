@@ -106,18 +106,26 @@ Example (VS Code):
   "servers": {
     "AgentGate": {
       "type": "http",
-      "url": "http://localhost:3000/mcp",
+      "url": "https://agentgate.example.com/mcp",
       "headers": { "Authorization": "Bearer <your-token>" }
     }
   }
 }
 ```
 
-The snippets use the local development URL. Replace it with your organisation's gateway URL if
-AgentGate is hosted elsewhere.
+The snippets use the address of the console you are signed in to, followed by `/mcp` (locally
+`http://localhost:4200/mcp`, which the development server forwards to the gateway).
 
 **Keep tokens secret.** Do not commit them to source control or share them. If a token leaks or is
 no longer needed, select **Revoke** next to it. Revoked tokens stop working immediately.
+
+### Requesting temporary access
+
+Open **Temporary access**, choose a role and a team (or Global), enter a reason and choose a
+duration of 15–480 minutes. A designated team approver reviews team requests; a console admin
+reviews global requests. The duration starts on approval, and pending requests expire after
+24 hours. Team grants apply only to that team's registered connectors and require continued team
+membership. Temporary access does not bypass tool-call approvals or other policy conditions.
 
 ### Using tools from your agent
 

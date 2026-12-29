@@ -59,7 +59,8 @@ credentials), discover their tools with `POST /api/v1/servers/:id/discover`, and
 discovered definitions at `GET /api/v1/servers/:id/tools`. New tools are disabled and have no risk
 level until an admin sets both using `PATCH /api/v1/servers/:id/tools/:toolName`. Only enabled
 tools permitted by the caller's role are exposed through `/mcp`, qualified as
-`<prefix>__<tool>`. Production HTTP upstreams must use HTTPS. For stdio servers, credentials are
+`<prefix>__<tool>`. HTTP upstreams labelled `production`, and every HTTP upstream registered while
+AgentGate itself runs in production, must use HTTPS. For stdio servers, credentials are
 passed as environment variables to the child process; do not put secrets in command arguments.
 The demo PostgreSQL MCP server can be registered as a stdio upstream using command `node` (or
 `process.execPath`), arguments `["--import","tsx","apps/demo-mcp-postgres/src/main.ts"]`, and an
@@ -93,8 +94,9 @@ pnpm nx e2e web-e2e            # add `-- --project=chromium` to run one browser
 ```
 
 The console is available at `http://localhost:4200` when running `pnpm nx serve web`.
-In development, `/api/v1` is proxied to the server at `http://localhost:3000`; deployments
-should route the same path to the backend. Console sessions are kept in the current browser
+In development, `/api/v1` and `/mcp` are proxied to the server at `http://localhost:3000`;
+deployments should route the same paths to the backend, because agent connection snippets use the
+console origin's `/mcp` URL. Console sessions are kept in the current browser
 tab. Admins can use the dashboard, audit explorer, user and access management, and MCP registry;
 approvers can review requests, and every user can manage their own agent tokens and access view.
 New agent-token secrets are shown once and are not stored in the browser after leaving the page.
@@ -151,9 +153,15 @@ history or committed files.
   egress, and stdio commands to reviewed upstreams.
 - The console keeps its bearer token in tab-scoped `sessionStorage`; an XSS flaw could expose the
   active tab's token. Keep the static console's production CSP strict and serve it only over TLS.
-- **Authentication (A07):** Application-level login/API rate limiting is not implemented yet. Put
-  rate limiting at the trusted ingress before exposing the service publicly; do not rely on a
-  single-process limiter for a multi-instance deployment.
+- **Rate limiting:** Authenticated MCP requests share PostgreSQL-backed limits across replicas:
+  120 requests per user and 1,200 deployment-wide per minute. Rejected requests return HTTP 429.
+  Rate-limit unauthenticated traffic, login, and the console API at the trusted ingress.
+
+After applying the database migrations, **Temporary access** in the console lets users request
+expiring roles. Admins approve global grants; designated team approvers approve grants for their
+team's connectors. The gateway also blocks suspected credentials in outbound tool arguments and
+masks recognized secrets and common PII in textual and structured tool results. See the
+[Developer Guide](Docs/Developer-Guide.md) for setup, condition syntax, and DLP limitations.
 
 See the engineering plan in `Docs/` for the architecture, phase exit criteria, and
 contribution conventions. Start with the [User Manual](Docs/User-Manual.md) for console usage and
