@@ -151,8 +151,14 @@ upstream: command `node`, arguments
 Sign in to the console, open **My access**, create an agent token and copy the generated
 VS Code, Cursor or Claude Desktop settings. The snippets point at the console origin's `/mcp` path
 (`http://localhost:4200/mcp` in development, proxied to the server; the same origin in production).
-The client sends `Authorization: Bearer <token>` to that URL (stateless Streamable HTTP, `POST`
-only); `http://localhost:3000/mcp` also works directly in development.
+The client sends `Authorization: Bearer <token>` to that URL (stateful Streamable HTTP with an
+`Mcp-Session-Id`); `http://localhost:3000/mcp` also works directly in development.
+
+When tools, servers, roles, policies, team membership or temporary access change, connected
+clients receive `notifications/tools/list_changed` and refresh their tool list without a restart.
+Clients without `list_changed` support still need to reconnect to see new tools; removals and
+denials always apply immediately. Run multiple server instances behind sticky routing on
+`Mcp-Session-Id` (see [ADR-0011](./adr/0011-stateful-mcp-sessions.md)).
 
 ### Gateway controls
 
