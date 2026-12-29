@@ -50,6 +50,13 @@
       "when": 1798252800000,
       "tag": "0006_audit_dashboard",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798473600000,
+      "tag": "0007_gateway_controls",
+      "breakpoints": true
     }
   ]
 }

@@ -7,12 +7,21 @@ import { AccessPolicyService } from './application/access-policy.service';
 import { AccessRepository } from './application/ports/access.repository';
 import { PostgresAccessRepository } from './infrastructure/postgres-access.repository';
 import { AccessController, CurrentAccessController } from './interface/access.controller';
+import {
+  AccessTeamsController,
+  TemporaryAccessController,
+} from './interface/temporary-access.controller';
 
 const ACCESS_CLOCK = Symbol('ACCESS_CLOCK');
 
 @Module({
   imports: [DatabaseModule, IdentityModule],
-  controllers: [AccessController, CurrentAccessController],
+  controllers: [
+    AccessController,
+    CurrentAccessController,
+    AccessTeamsController,
+    TemporaryAccessController,
+  ],
   providers: [
     {
       provide: ACCESS_CLOCK,

@@ -2,12 +2,14 @@ import { Module } from '@nestjs/common';
 import { ApprovalModule, ApprovalService } from '@agentgate/server-approval';
 import { AuditModule, AuditWriter } from '@agentgate/server-audit';
 import { AccessModule, AccessPolicyService } from '@agentgate/server-access';
+import { DATABASE_CLIENT, DatabaseModule, type DatabaseClient } from '@agentgate/server-db';
 import { AgentTokenAuthenticator, IdentityModule } from '@agentgate/server-identity';
 import { loadEnvironment } from '@agentgate/server-platform';
 import { RegistryModule, ServerRegistryService } from '@agentgate/server-registry';
 import { McpGatewayController } from './interface/http/mcp-gateway.controller';
 import { McpGatewayDependencies } from './interface/mcp-gateway.dependencies';
 import { ServerRegistryGatewayAdapter } from './infrastructure/server-registry.gateway-adapter';
+import { PostgresGatewayRateLimit } from './infrastructure/postgres-gateway-rate-limit';
 
 function createGatewayDependencies(
   auditWriter: AuditWriter,
@@ -15,6 +17,7 @@ function createGatewayDependencies(
   accessPolicy: AccessPolicyService,
   serverRegistry: ServerRegistryService,
   approvals: ApprovalService,
+  database: DatabaseClient,
 ): McpGatewayDependencies {
   if (!loadEnvironment().databaseUrl) {
     throw new Error('AG_DATABASE_URL is required for the MCP gateway');
@@ -25,11 +28,19 @@ function createGatewayDependencies(
     authenticator,
     accessPolicy,
     approvals,
+    new PostgresGatewayRateLimit(database.pool),
   );
 }
 
 @Module({
-  imports: [AccessModule, ApprovalModule, AuditModule, IdentityModule, RegistryModule],
+  imports: [
+    AccessModule,
+    ApprovalModule,
+    AuditModule,
+    DatabaseModule,
+    IdentityModule,
+    RegistryModule,
+  ],
   controllers: [McpGatewayController],
   providers: [
     {
@@ -41,6 +52,7 @@ function createGatewayDependencies(
         AccessPolicyService,
         ServerRegistryService,
         ApprovalService,
+        DATABASE_CLIENT,
       ],
     },
   ],

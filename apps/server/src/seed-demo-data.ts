@@ -2,7 +2,7 @@ import {
   assertPasswordPolicy,
   type ConsoleRole,
   type CreateUserRecord,
-  type IdentityRepository,
+  type UserRepository,
   type PasswordHasher,
   type UserProfile,
 } from '@agentgate/server-identity';
@@ -21,7 +21,7 @@ export interface DemoSeedPasswords {
 }
 
 export interface DemoSeedDependencies {
-  readonly identity: Pick<IdentityRepository, 'listUsers' | 'createUser' | 'bootstrapAdmin'>;
+  readonly identity: Pick<UserRepository, 'listUsers' | 'createUser' | 'bootstrapAdmin'>;
   readonly access: Pick<AccessRepository, 'listRoles' | 'assignUserRole'>;
   readonly passwordHasher: Pick<PasswordHasher, 'hash'>;
 }

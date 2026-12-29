@@ -9,6 +9,7 @@
     "@agentgate/server-approval": "workspace:*",
     "@agentgate/server-access": "workspace:*",
     "@agentgate/server-audit": "workspace:*",
+    "@agentgate/server-db": "workspace:*",
     "@agentgate/server-identity": "workspace:*",
     "@agentgate/server-platform": "workspace:*",
     "@agentgate/server-registry": "workspace:*",

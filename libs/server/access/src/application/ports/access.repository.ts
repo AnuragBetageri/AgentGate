@@ -1,4 +1,5 @@
 import type { ArgumentRule, PolicyEffect, PolicyPermission } from '@agentgate/server-policy-engine';
+export { parseArgumentRules } from '../argument-rules';
 
 export interface AccessPolicySnapshot {
   readonly roleDepths: Readonly<Record<string, number>>;
@@ -32,7 +33,7 @@ export interface CreateAccessPermission {
 }
 
 export abstract class AccessRepository {
-  abstract loadPolicySnapshot(userId: string): Promise<AccessPolicySnapshot>;
+  abstract loadPolicySnapshot(userId: string, serverPrefix?: string): Promise<AccessPolicySnapshot>;
   abstract listRoles(): Promise<AccessRole[]>;
   abstract listPermissions(): Promise<AccessPermission[]>;
   abstract createPermission(permission: CreateAccessPermission): Promise<string | undefined>;

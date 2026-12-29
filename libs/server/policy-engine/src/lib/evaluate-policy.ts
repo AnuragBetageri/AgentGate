@@ -23,8 +23,7 @@ export const DESTRUCTIVE_SQL_STATEMENTS = SQL_STATEMENTS.filter(
 const DESTRUCTIVE_SQL = new Set<string>(DESTRUCTIVE_SQL_STATEMENTS);
 const SQL_PARSER = new Parser();
 
-export const ARGUMENT_RULE_OPERATORS = ['ARG_EQUALS', 'SQL_STATEMENT_IN'] as const;
-export type ArgumentRuleOperator = (typeof ARGUMENT_RULE_OPERATORS)[number];
+type Scalar = string | number | boolean | null;
 
 export type ArgumentRule =
   | {
@@ -36,6 +35,29 @@ export type ArgumentRule =
       readonly argument: string;
       readonly operator: 'SQL_STATEMENT_IN';
       readonly value: readonly string[];
+    }
+  | {
+      readonly argument: string;
+      readonly operator: 'ARG_NOT_EQUALS' | 'ARG_GT' | 'ARG_GTE' | 'ARG_LT' | 'ARG_LTE';
+      readonly value: Scalar;
+    }
+  | {
+      readonly argument: string;
+      readonly operator: 'ARG_IN' | 'ARG_NOT_IN';
+      readonly value: readonly Scalar[];
+    }
+  | {
+      readonly operator: 'UTC_TIME_BETWEEN';
+      readonly start: string;
+      readonly end: string;
+    }
+  | {
+      readonly operator: 'ALL' | 'ANY';
+      readonly rules: readonly ArgumentRule[];
+    }
+  | {
+      readonly operator: 'NOT';
+      readonly rule: ArgumentRule;
     };
 
 export interface PolicyPermission {
@@ -52,6 +74,7 @@ export interface PolicyInput {
   readonly roleDepths?: Readonly<Record<string, number>>;
   readonly toolName: string;
   readonly arguments: Readonly<Record<string, unknown>>;
+  readonly now?: Date;
   readonly permissions: readonly PolicyPermission[];
 }
 
@@ -70,14 +93,15 @@ export interface ToolVisibilityInput {
 }
 
 export function evaluatePolicy(input: PolicyInput): PolicyDecision {
+  const now = input.now ?? new Date();
   const depths = input.roleDepths ?? Object.fromEntries(input.roles.map((role) => [role, 0]));
   const matching = input.permissions.flatMap((permission) => {
     const depth = depths[permission.role];
     if (
       depth === undefined ||
       !matchesTool(permission.toolPattern, input.toolName) ||
-      !(permission.rules ?? []).every((rule) =>
-        matchesRule(rule, input.arguments, permission.effect),
+      !(permission.rules ?? []).every(
+        (rule) => matchesRule(rule, input.arguments, now, permission.effect) === true,
       )
     ) {
       return [];
@@ -169,25 +193,73 @@ function matchesTool(pattern: string, toolName: string): boolean {
   return expression.test(toolName);
 }
 
-type RuleMatcher = (rule: ArgumentRule, value: unknown, effect: PolicyEffect) => boolean;
-
-const RULE_MATCHERS: Record<ArgumentRuleOperator, RuleMatcher> = {
-  ARG_EQUALS: (rule, value) => value === rule.value,
-  SQL_STATEMENT_IN: (rule, value, effect) => {
-    if (!Array.isArray(rule.value) || !rule.value.every((entry) => typeof entry === 'string')) {
-      throw new TypeError(`Invalid SQL statement rule for argument "${rule.argument}"`);
-    }
-    return matchesSqlStatement(value, rule.value, effect);
-  },
-};
-
 function matchesRule(
   rule: ArgumentRule,
   arguments_: Readonly<Record<string, unknown>>,
+  now: Date,
   effect: PolicyEffect,
-): boolean {
-  const matcher = RULE_MATCHERS[rule.operator];
-  return matcher(rule, arguments_[rule.argument], effect);
+): boolean | undefined {
+  if (rule.operator === 'NOT') {
+    // Negation flips which direction is the safe default for undecidable input.
+    const match = matchesRule(rule.rule, arguments_, now, effect === 'ALLOW' ? 'DENY' : 'ALLOW');
+    return match === undefined ? undefined : !match;
+  }
+  if (rule.operator === 'ALL' || rule.operator === 'ANY') {
+    const matches = rule.rules.map((child) => matchesRule(child, arguments_, now, effect));
+    if (matches.includes(rule.operator === 'ANY')) {
+      return rule.operator === 'ANY';
+    }
+    return matches.includes(undefined) ? undefined : rule.operator === 'ALL';
+  }
+  if (rule.operator === 'UTC_TIME_BETWEEN') {
+    const current = now.toISOString().slice(11, 16);
+    return rule.start < rule.end
+      ? current >= rule.start && current < rule.end
+      : current >= rule.start || current < rule.end;
+  }
+  if (!('argument' in rule)) {
+    return undefined;
+  }
+  const value = arguments_[rule.argument];
+  if (rule.operator === 'SQL_STATEMENT_IN') {
+    const match = matchesSqlStatement(value, rule.value, effect);
+    return typeof value === 'string' || match ? match : undefined;
+  }
+  if (!Object.prototype.hasOwnProperty.call(arguments_, rule.argument) || !isScalar(value)) {
+    return undefined;
+  }
+  if (rule.operator === 'ARG_EQUALS') {
+    return isScalar(rule.value) && sameScalarType(value, rule.value)
+      ? value === rule.value
+      : undefined;
+  }
+  if (rule.operator === 'ARG_NOT_EQUALS') {
+    return sameScalarType(value, rule.value) ? value !== rule.value : undefined;
+  }
+  if (rule.operator === 'ARG_IN' || rule.operator === 'ARG_NOT_IN') {
+    const compatible = rule.value.some((candidate) => sameScalarType(candidate, value));
+    return compatible ? rule.value.includes(value) === (rule.operator === 'ARG_IN') : undefined;
+  }
+  if (typeof value !== 'number' || typeof rule.value !== 'number') {
+    return undefined;
+  }
+  if (rule.operator === 'ARG_GT') return value > rule.value;
+  if (rule.operator === 'ARG_GTE') return value >= rule.value;
+  if (rule.operator === 'ARG_LT') return value < rule.value;
+  return value <= rule.value;
+}
+
+function isScalar(value: unknown): value is Scalar {
+  return (
+    value === null ||
+    typeof value === 'string' ||
+    typeof value === 'boolean' ||
+    typeof value === 'number'
+  );
+}
+
+function sameScalarType(left: Scalar, right: Scalar): boolean {
+  return left === null || right === null ? left === right : typeof left === typeof right;
 }
 
 function matchesSqlStatement(

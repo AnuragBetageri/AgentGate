@@ -3,6 +3,7 @@ import type {
   AccessPermission,
   AccessRepository,
   AccessRole,
+  AccessUserRole,
   CreateAccessPermission,
 } from './ports/access.repository';
 
@@ -49,6 +50,10 @@ export class AccessAdminService {
 
   listPermissions(): Promise<AccessPermission[]> {
     return this.repository.listPermissions();
+  }
+
+  listUserRoles(userId: string): Promise<AccessUserRole[]> {
+    return this.repository.listUserRoles(userId);
   }
 
   async createPermission(permission: CreateAccessPermission): Promise<AccessPermission> {

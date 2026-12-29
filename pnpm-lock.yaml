@@ -648,6 +648,9 @@ importers:
       '@agentgate/server-audit':
         specifier: workspace:*
         version: link:../audit
+      '@agentgate/server-db':
+        specifier: workspace:*
+        version: link:../db
       '@agentgate/server-identity':
         specifier: workspace:*
         version: link:../identity

@@ -30,6 +30,22 @@ export class McpGatewayController {
       return;
     }
 
+    if (!(await this.dependencies.rateLimit.consume(agent.agentId))) {
+      await this.dependencies.auditWriter.write({
+        agentId: agent.agentId,
+        tokenId: agent.tokenId,
+        serverPrefix: 'gateway',
+        toolName: 'mcp',
+        decision: 'deny',
+        outcome: 'failure',
+        reason: 'rate_limited',
+        latencyMs: 0,
+      });
+      response.setHeader('retry-after', '60');
+      response.status(429).json({ statusCode: 429, message: 'MCP request rate limit exceeded' });
+      return;
+    }
+
     const server = createMcpGatewayServer(
       agent.agentId,
       agent.tokenId,

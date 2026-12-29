@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { loadEnvironment } from '@agentgate/server-platform';
 import {
   ConsoleAuthGuard,
   ConsoleRoleGuard,
@@ -114,6 +115,15 @@ export class ServerRegistryController {
   @Post()
   async registerServer(@Body() body: unknown) {
     const input = parse(registerServerSchema, body);
+    if (
+      input.configuration.transport === 'http' &&
+      !input.configuration.url.startsWith('https://') &&
+      loadEnvironment().nodeEnv === 'production'
+    ) {
+      throw new BadRequestException(
+        'HTTP upstreams must use HTTPS when AgentGate runs in production',
+      );
+    }
     try {
       return await this.registry.register(
         {

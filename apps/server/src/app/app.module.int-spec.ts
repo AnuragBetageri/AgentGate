@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { startTestPostgres } from '@agentgate/server-testing';
+import { AccessPolicyService } from '@agentgate/server-access';
 import {
   createDatabaseClient,
   runDatabaseMigrations,
@@ -784,6 +785,164 @@ describe('MCP gateway integration', () => {
       });
       expect(response.status).toBe(401);
     }
+  });
+
+  it('applies approved temporary roles only to owned connectors and stops applying them after expiry', async () => {
+    const memberEmail = 'temporary-access@example.test';
+    const memberPassword = 'integration-only-password';
+    const {
+      rows: [member],
+    } = await database.pool.query<{ id: string }>(
+      `INSERT INTO users (email, password_hash, console_role, must_change_password)
+       VALUES ($1, $2, 'member', false) RETURNING id`,
+      [memberEmail, await new Argon2PasswordHasher().hash(memberPassword)],
+    );
+    if (!member) throw new Error('Temporary-access test member was not created');
+
+    async function login(email: string, password: string) {
+      const result = await fetch(`${apiUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      expect(result.status).toBe(200);
+      const session = (await result.json()) as { accessToken: string };
+      return { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json' };
+    }
+    const admin = await login(adminEmail, adminPassword);
+    const approver = await login(approverEmail, approverPassword);
+    const requester = await login(memberEmail, memberPassword);
+    async function write(path: string, headers: typeof admin, body: object, method = 'POST') {
+      return fetch(`${apiUrl}${path}`, { method, headers, body: JSON.stringify(body) });
+    }
+
+    const teamResponse = await write('/access/teams', admin, { name: 'Temporary-access test' });
+    expect(teamResponse.status).toBe(201);
+    const { id: teamId } = (await teamResponse.json()) as { id: string };
+    const teamMembers = `/access/teams/${teamId}/members`;
+    expect(
+      (await write(`${teamMembers}/${member.id}`, admin, { canApprove: true }, 'PUT')).status,
+    ).toBe(204);
+
+    const {
+      rows: [owned],
+    } = await database.pool.query<{ id: string }>(
+      `INSERT INTO mcp_servers (name, prefix, environment, transport, configuration)
+       VALUES ('Owned integration connector', 'owned', 'development', 'http', '{"transport":"http","url":"http://example.test"}')
+       RETURNING id`,
+    );
+    if (!owned) throw new Error('Owned connector was not created');
+    expect(
+      (await write(`/access/teams/servers/${owned.id}`, admin, { teamId }, 'PUT')).status,
+    ).toBe(204);
+    const rule = {
+      operator: 'ANY',
+      rules: [{ argument: 'mode', operator: 'ARG_IN', value: ['preview', 'summary'] }],
+    };
+    expect(
+      (
+        await write('/access/permissions', admin, {
+          role: 'DEVELOPER',
+          toolPattern: '*__temporary_test',
+          effect: 'ALLOW',
+          rules: [rule],
+        })
+      ).status,
+    ).toBe(201);
+
+    const input = { role: 'DEVELOPER', teamId, minutes: 15, reason: 'Integration test' };
+    expect(
+      (await write('/access/temporary', requester, { ...input, role: 'SECURITY_ADMIN' })).status,
+    ).toBe(400);
+    const requested = await write('/access/temporary', requester, input);
+    expect(requested.status).toBe(201);
+    const { id } = (await requested.json()) as { id: string };
+    const decisionPath = `/access/temporary/${id}/decision`;
+    expect((await write(decisionPath, requester, { decision: 'APPROVE' })).status).toBe(404);
+    expect((await write(decisionPath, approver, { decision: 'APPROVE' })).status).toBe(404);
+    expect(
+      (await write(`${teamMembers}/${approverUserId}`, admin, { canApprove: true }, 'PUT')).status,
+    ).toBe(204);
+    const inbox = await fetch(`${apiUrl}/access/temporary`, { headers: approver });
+    expect(await inbox.json()).toMatchObject({ requests: [{ id, canDecide: true }] });
+    expect((await write(decisionPath, approver, { decision: 'APPROVE' })).status).toBe(204);
+    expect((await write(decisionPath, approver, { decision: 'APPROVE' })).status).toBe(404);
+
+    const access = app.get(AccessPolicyService);
+    const args = { mode: 'preview' };
+    await expect(access.evaluate(member.id, 'owned__temporary_test', args)).resolves.toMatchObject({
+      effect: 'ALLOW',
+    });
+    await expect(access.evaluate(member.id, 'owned__temporary_test', {})).resolves.toMatchObject({
+      effect: 'DENY',
+    });
+    await expect(access.evaluate(member.id, 'second__temporary_test', args)).resolves.toMatchObject(
+      { effect: 'DENY' },
+    );
+
+    await database.pool.query(
+      `UPDATE temporary_access_requests SET expires_at = now() - interval '1 second' WHERE id = $1`,
+      [id],
+    );
+    await expect(access.evaluate(member.id, 'owned__temporary_test', args)).resolves.toMatchObject({
+      effect: 'DENY',
+    });
+
+    const globalRequest = await write('/access/temporary', requester, { ...input, teamId: null });
+    expect(globalRequest.status).toBe(201);
+    const global = (await globalRequest.json()) as { id: string };
+    const globalPath = `/access/temporary/${global.id}/decision`;
+    expect((await write(globalPath, approver, { decision: 'APPROVE' })).status).toBe(404);
+    expect((await write(globalPath, admin, { decision: 'APPROVE' })).status).toBe(204);
+    await expect(access.evaluate(member.id, 'second__temporary_test', args)).resolves.toMatchObject(
+      { effect: 'ALLOW' },
+    );
+  });
+
+  it('blocks outbound secrets and masks returned data on the MCP path', async () => {
+    const client = new Client({ name: 'dlp-test', version: '1.0.0' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+        requestInit: { headers: { authorization: `Bearer ${agentToken}` } },
+      }),
+    );
+    try {
+      const denied = await client.callTool({
+        name: 'pgdemo__query',
+        arguments: { sql: `SELECT 'ghp_${'x'.repeat(36)}'` },
+      });
+      expect(denied.isError).toBe(true);
+      expect(JSON.stringify(denied)).toContain('DLP blocked');
+
+      const result = await client.callTool({
+        name: 'pgdemo__query',
+        arguments: { sql: "SELECT 'example@example.test'" },
+      });
+      expect(result.isError).toBeFalsy();
+      expect(JSON.stringify(result)).toContain('[REDACTED EMAIL]');
+      expect(JSON.stringify(result)).not.toContain('example@example.test');
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('rejects MCP requests over the shared per-user limit with HTTP 429', async () => {
+    await database.pool.query(
+      `INSERT INTO gateway_rate_counters (scope, window_start, hits)
+       VALUES ($1, date_trunc('minute', now()) + interval '1 minute', 120)
+       ON CONFLICT (scope) DO UPDATE SET window_start = excluded.window_start, hits = excluded.hits`,
+      [`user:${gatewayUserId}`],
+    );
+    const response = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${agentToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+    });
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('60');
   });
 });
 

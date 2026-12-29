@@ -27,7 +27,7 @@ import {
   InvalidApprovalPolicyError,
   InvalidRoleExpiryError,
 } from '../application/access-admin.service';
-import { argumentRuleSchema, policyEffectSchema } from '../application/argument-rule.schema';
+import { argumentRulesSchema, policyEffectSchema } from '../application/argument-rule.schema';
 import {
   AccessRepository,
   type CreateAccessPermission,
@@ -51,7 +51,7 @@ const permissionSchema = z.object({
     .regex(/^[A-Za-z0-9_*:-]+$/)
     .max(200),
   effect: policyEffectSchema,
-  rules: z.array(argumentRuleSchema).default([]),
+  rules: argumentRulesSchema.default([]),
   approverRole: roleKeySchema.optional(),
   reason: z.string().max(500).optional(),
 });
@@ -104,7 +104,7 @@ export class AccessController {
   @Get('users/:userId/roles')
   listUserRoles(@Param('userId') rawUserId: string) {
     const userId = parse(userIdSchema, rawUserId);
-    return this.repository.listUserRoles(userId);
+    return this.admin.listUserRoles(userId);
   }
 
   @Put('users/:userId/roles/:roleKey')
