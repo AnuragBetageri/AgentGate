@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Clock } from '@agentgate/shared-util';
-import type { AgentTokenLookupRepository } from './ports/identity.repository';
+import type { AgentTokenLookupRepository, AgentTokenStatus } from './ports/identity.repository';
 
 export interface AuthenticatedAgent {
   readonly agentId: string;
@@ -21,16 +21,26 @@ export class AgentTokenAuthenticator {
     }
 
     const tokenRecord = await this.repository.findAgentTokenByHash(hashAgentToken(token));
-    if (
-      !tokenRecord ||
-      !tokenRecord.userIsActive ||
-      tokenRecord.revokedAt !== null ||
-      tokenRecord.expiresAt.getTime() <= this.clock.now().getTime()
-    ) {
+    if (!tokenRecord || !this.isUsable(tokenRecord)) {
       return undefined;
     }
 
     return { agentId: tokenRecord.userId, tokenId: tokenRecord.tokenId };
+  }
+
+  async activeTokenIds(tokenIds: readonly string[]): Promise<ReadonlySet<string>> {
+    const records = await this.repository.findAgentTokensByIds(tokenIds);
+    return new Set(
+      records.filter((record) => this.isUsable(record)).map((record) => record.tokenId),
+    );
+  }
+
+  private isUsable(record: AgentTokenStatus): boolean {
+    return (
+      record.userIsActive &&
+      record.revokedAt === null &&
+      record.expiresAt.getTime() > this.clock.now().getTime()
+    );
   }
 }
 

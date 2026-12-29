@@ -318,16 +318,32 @@ export class PostgresIdentityRepository
       [tokenHash],
     );
     const row = result.rows[0];
-    return row
-      ? {
-          tokenId: row.id,
-          userId: row.user_id,
-          userIsActive: row.user_is_active,
-          expiresAt: row.expires_at,
-          revokedAt: row.revoked_at,
-        }
-      : undefined;
+    return row ? mapAgentTokenStatus(row) : undefined;
   }
+
+  async findAgentTokensByIds(tokenIds: readonly string[]): Promise<AgentTokenStatus[]> {
+    if (tokenIds.length === 0) {
+      return [];
+    }
+    const result = await this.pool.query<AgentTokenStatusRow>(
+      `SELECT t.id, t.user_id, u.is_active AS user_is_active, t.expires_at, t.revoked_at
+       FROM agent_tokens t
+       JOIN users u ON u.id = t.user_id
+       WHERE t.id = ANY($1::uuid[])`,
+      [tokenIds],
+    );
+    return result.rows.map(mapAgentTokenStatus);
+  }
+}
+
+function mapAgentTokenStatus(row: AgentTokenStatusRow): AgentTokenStatus {
+  return {
+    tokenId: row.id,
+    userId: row.user_id,
+    userIsActive: row.user_is_active,
+    expiresAt: row.expires_at,
+    revokedAt: row.revoked_at,
+  };
 }
 
 function mapUser(row: UserRow): UserAccount {
