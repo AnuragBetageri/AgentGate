@@ -47,10 +47,9 @@ describe('AppModule', () => {
     expect(response.headers.get('www-authenticate')).toBe('Bearer');
   });
 
-  it.each(['GET', 'DELETE'])('rejects %s on the stateless MCP route', async (method) => {
+  it.each(['GET', 'DELETE'])('requires an agent token for %s on the MCP route', async (method) => {
     const response = await fetch(`${baseUrl}/mcp`, { method });
 
-    expect(response.status).toBe(405);
-    expect(response.headers.get('allow')).toBe('POST');
+    expect(response.status).toBe(401);
   });
 });

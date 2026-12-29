@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { AddressInfo } from 'node:net';
 import { createServer } from 'node:http';
+import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
@@ -924,6 +925,120 @@ describe('MCP gateway integration', () => {
     } finally {
       await client.close();
     }
+  });
+
+  it('notifies connected clients when their visible tools change', async () => {
+    const client = new Client({ name: 'list-changed-test', version: '1.0.0' });
+    let notifications = 0;
+    client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+      notifications += 1;
+    });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+        requestInit: { headers: { authorization: `Bearer ${agentToken}` } },
+      }),
+    );
+    const denyRule = `INSERT INTO role_permissions (role_id, tool_pattern, effect, reason)
+       SELECT id, 'pgdemo__list_tables', 'DENY', 'list-changed test' FROM roles WHERE key = 'INTERN'`;
+    try {
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toContain(
+        'pgdemo__list_tables',
+      );
+
+      await database.pool.query(denyRule);
+      await waitForNotification(() => notifications > 0);
+      expect((await client.listTools()).tools.map((tool) => tool.name)).not.toContain(
+        'pgdemo__list_tables',
+      );
+
+      const before = notifications;
+      await database.pool.query("DELETE FROM role_permissions WHERE reason = 'list-changed test'");
+      await waitForNotification(() => notifications > before);
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toContain(
+        'pgdemo__list_tables',
+      );
+    } finally {
+      await database.pool.query("DELETE FROM role_permissions WHERE reason = 'list-changed test'");
+      await client.close();
+    }
+
+    async function waitForNotification(received: () => boolean): Promise<void> {
+      // Re-announce until the client's event stream is open; undelivered notices are resent.
+      for (let attempt = 0; attempt < 40 && !received(); attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        if (attempt % 4 === 3) {
+          await database.pool.query("SELECT pg_notify('gateway_tools_changed', 'test')");
+        }
+      }
+      expect(received()).toBe(true);
+    }
+  });
+
+  it('binds MCP sessions to their token and closes them when the token is revoked', async () => {
+    const sessionToken = `ag_${'F'.repeat(43)}`;
+    await database.pool.query(
+      `INSERT INTO agent_tokens (user_id, name, token_hash, expires_at)
+       VALUES ($1, 'session binding', $2, now() + interval '1 hour')`,
+      [gatewayUserId, hashAgentToken(sessionToken)],
+    );
+    const headers = (token: string, sessionId?: string) => ({
+      authorization: `Bearer ${token}`,
+      accept: 'application/json, text/event-stream',
+      'content-type': 'application/json',
+      'mcp-protocol-version': '2025-06-18',
+      ...(sessionId ? { 'mcp-session-id': sessionId } : {}),
+    });
+    const initialized = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: headers(sessionToken),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-06-18',
+          capabilities: {},
+          clientInfo: { name: 'raw-session-test', version: '1.0.0' },
+        },
+      }),
+    });
+    expect(initialized.status).toBe(200);
+    await initialized.text();
+    const sessionId = initialized.headers.get('mcp-session-id') ?? '';
+    expect(sessionId).not.toBe('');
+    const notified = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: headers(sessionToken, sessionId),
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    });
+    expect(notified.status).toBe(202);
+
+    const hijack = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: headers(agentToken, sessionId),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+    });
+    expect(hijack.status).toBe(404);
+    expect((await fetch(`${baseUrl}/mcp`, { headers: headers(agentToken) })).status).toBe(400);
+
+    const stream = await fetch(`${baseUrl}/mcp`, { headers: headers(sessionToken, sessionId) });
+    expect(stream.status).toBe(200);
+    expect(stream.headers.get('content-type')).toContain('text/event-stream');
+    const reader = stream.body?.getReader();
+    if (!reader) throw new Error('The MCP event stream has no body');
+
+    await database.pool.query('UPDATE agent_tokens SET revoked_at = now() WHERE token_hash = $1', [
+      hashAgentToken(sessionToken),
+    ]);
+    const ended = (async () => {
+      while (!(await reader.read()).done) {
+        // Drain keep-alive frames until the gateway closes the stream.
+      }
+      return true;
+    })();
+    await expect(
+      Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve(false), 10_000))]),
+    ).resolves.toBe(true);
   });
 
   it('rejects MCP requests over the shared per-user limit with HTTP 429', async () => {

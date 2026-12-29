@@ -10,6 +10,8 @@ import { McpGatewayController } from './interface/http/mcp-gateway.controller';
 import { McpGatewayDependencies } from './interface/mcp-gateway.dependencies';
 import { ServerRegistryGatewayAdapter } from './infrastructure/server-registry.gateway-adapter';
 import { PostgresGatewayRateLimit } from './infrastructure/postgres-gateway-rate-limit';
+import { McpSessionStore } from './infrastructure/mcp-session-store';
+import { PostgresToolListChangeListener } from './infrastructure/postgres-tool-list-change-listener';
 
 function createGatewayDependencies(
   auditWriter: AuditWriter,
@@ -54,6 +56,17 @@ function createGatewayDependencies(
         ApprovalService,
         DATABASE_CLIENT,
       ],
+    },
+    {
+      provide: McpSessionStore,
+      useFactory: (dependencies: McpGatewayDependencies) => new McpSessionStore(dependencies),
+      inject: [McpGatewayDependencies],
+    },
+    {
+      provide: PostgresToolListChangeListener,
+      useFactory: (database: DatabaseClient, sessions: McpSessionStore) =>
+        new PostgresToolListChangeListener(database.pool, () => sessions.refresh()),
+      inject: [DATABASE_CLIENT, McpSessionStore],
     },
   ],
 })
