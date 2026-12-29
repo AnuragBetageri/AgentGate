@@ -25,3 +25,4 @@ vitest.config.*.timestamp*
 .angular
 
 __screenshots__/
+DEMO_USER_FLOW.md
