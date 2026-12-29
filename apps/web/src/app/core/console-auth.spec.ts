@@ -1,10 +1,16 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import {
+  provideRouter,
+  type ActivatedRouteSnapshot,
+  type RouterStateSnapshot,
+} from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ConsoleApi } from './console-api';
 import { ConsoleAuth, ConsoleUser } from './console-auth';
 import { consoleAuthInterceptor } from './console-auth-interceptor';
+import { adminGuard, authGuard, passwordChangedGuard } from './route-guards';
 
 const user: ConsoleUser = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -26,6 +32,7 @@ describe('ConsoleAuth', () => {
       providers: [
         provideHttpClient(withInterceptors([consoleAuthInterceptor])),
         provideHttpClientTesting(),
+        provideRouter([]),
       ],
     });
     auth = TestBed.inject(ConsoleAuth);
@@ -64,5 +71,20 @@ describe('ConsoleAuth', () => {
     await expect(restore).resolves.toBe(false);
     expect(sessionStorage.getItem('agentgate.console.token')).toBeNull();
     expect(auth.user()).toBeNull();
+  });
+
+  it('lets admin route guards wait for a refreshed session instead of redirecting', async () => {
+    sessionStorage.setItem('agentgate.console.token', 'admin-session-token');
+    const route = {} as ActivatedRouteSnapshot;
+    const state = {} as RouterStateSnapshot;
+    const results = TestBed.runInInjectionContext(() =>
+      Promise.all(
+        [authGuard, passwordChangedGuard, adminGuard].map((guard) => guard(route, state)),
+      ),
+    );
+
+    http.expectOne('/api/v1/auth/me').flush({ ...user, consoleRole: 'admin' });
+
+    await expect(results).resolves.toEqual([true, true, true]);
   });
 });

@@ -26,13 +26,18 @@ export class ConsoleAuth {
   private readonly userState = signal<ConsoleUser | null>(null);
   readonly user = this.userState.asReadonly();
   readonly isAdmin = computed(() => this.userState()?.consoleRole === 'admin');
-  private restored = false;
+  private restoration: Promise<boolean> | null = null;
 
-  async restore(): Promise<boolean> {
-    if (this.restored) {
-      return this.userState() !== null;
-    }
-    this.restored = true;
+  // Concurrent callers (e.g. several route guards) share one in-flight restoration.
+  restore(): Promise<boolean> {
+    this.restoration ??= this.loadSession().catch((error: unknown) => {
+      this.restoration = null;
+      throw error;
+    });
+    return this.restoration;
+  }
+
+  private async loadSession(): Promise<boolean> {
     if (!this.token()) {
       return false;
     }
@@ -44,7 +49,6 @@ export class ConsoleAuth {
         this.clear();
         return false;
       }
-      this.restored = false;
       throw error;
     }
   }
@@ -55,7 +59,7 @@ export class ConsoleAuth {
     );
     this.storeToken(response.accessToken);
     this.userState.set(response.user);
-    this.restored = true;
+    this.restoration = Promise.resolve(true);
     return response.user;
   }
 
@@ -90,6 +94,7 @@ export class ConsoleAuth {
 
   private clear(): void {
     this.userState.set(null);
+    this.restoration = null;
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.removeItem(TOKEN_KEY);
     }

@@ -14,14 +14,18 @@ export const guestGuard: CanActivateFn = async () => {
   return (await auth.restore()) ? router.createUrlTree(['/dashboard']) : true;
 };
 
-export const passwordChangedGuard: CanActivateFn = () => {
+// Angular runs a route's guards concurrently, so every guard that reads the user must first
+// wait for the stored session to be restored (e.g. after a page refresh).
+export const passwordChangedGuard: CanActivateFn = async () => {
   const auth = inject(ConsoleAuth);
-  return auth.user()?.mustChangePassword
-    ? inject(Router).createUrlTree(['/change-password'])
-    : true;
+  const router = inject(Router);
+  await auth.restore();
+  return auth.user()?.mustChangePassword ? router.createUrlTree(['/change-password']) : true;
 };
 
-export const adminGuard: CanActivateFn = () => {
+export const adminGuard: CanActivateFn = async () => {
   const auth = inject(ConsoleAuth);
-  return auth.user()?.consoleRole === 'admin' ? true : inject(Router).createUrlTree(['/my-access']);
+  const router = inject(Router);
+  await auth.restore();
+  return auth.user()?.consoleRole === 'admin' ? true : router.createUrlTree(['/my-access']);
 };

@@ -84,10 +84,21 @@
   </section>
 
   <section class="card" style="margin-top: 1rem">
-    <div class="section-title"><h2>Registered servers</h2></div>
+    <div class="section-title">
+      <h2>Registered servers</h2>
+      <span class="badge">{{ servers.length }}</span>
+    </div>
     @if (loading) {
     <p class="loading">Loading servers…</p>
-    } @else if (servers.length) {
+    } @else if (servers.length) { @if (servers.length > filterThreshold) {
+    <input
+      class="list-filter"
+      type="search"
+      aria-label="Filter servers"
+      placeholder="Filter by name, prefix or environment"
+      [(ngModel)]="serverFilter"
+    />
+    }
     <div class="table-wrap">
       <table>
         <thead>
@@ -100,7 +111,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (server of servers; track server.id) {
+          @for (server of servers | filterList: serverFilter : serverText; track server.id) {
           <tr>
             <td>{{ server.name }}</td>
             <td><code>{{ server.prefix }}</code></td>
@@ -121,6 +132,10 @@
                 Replace credentials
               </button>
             </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td class="empty-row" colspan="6">No servers match “{{ serverFilter }}”.</td>
           </tr>
           }
         </tbody>
@@ -167,8 +182,17 @@
         <h2>Discovered tools</h2>
         <p class="field-hint">New or changed tools remain disabled until an admin reviews them.</p>
       </div>
+      <span class="badge">{{ tools.length }}</span>
     </div>
-    @if (tools.length) {
+    @if (tools.length) { @if (tools.length > filterThreshold) {
+    <input
+      class="list-filter"
+      type="search"
+      aria-label="Filter tools"
+      placeholder="Filter by name, description, risk or status"
+      [(ngModel)]="toolFilter"
+    />
+    }
     <div class="table-wrap">
       <table>
         <thead>
@@ -181,7 +205,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (tool of tools; track tool.name) {
+          @for (tool of tools | filterList: toolFilter : toolText; track tool.name) {
           <tr>
             <td><code>{{ tool.name }}</code></td>
             <td>{{ tool.description || '—' }}</td>
@@ -202,6 +226,10 @@
                 Save
               </button>
             </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td class="empty-row" colspan="6">No tools match “{{ toolFilter }}”.</td>
           </tr>
           }
         </tbody>

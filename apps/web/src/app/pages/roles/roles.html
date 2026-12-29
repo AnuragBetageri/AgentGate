@@ -16,7 +16,19 @@
   } @else {
   <section class="grid grid-two">
     <article class="card">
-      <div class="section-title"><h2>Role catalog</h2></div>
+      <div class="section-title">
+        <h2>Role catalog</h2>
+        <span class="badge">{{ roles.length }}</span>
+      </div>
+      @if (roles.length > filterThreshold) {
+      <input
+        class="list-filter"
+        type="search"
+        aria-label="Filter roles"
+        placeholder="Filter roles"
+        [(ngModel)]="roleFilter"
+      />
+      }
       <div class="table-wrap">
         <table>
           <thead>
@@ -28,12 +40,16 @@
             </tr>
           </thead>
           <tbody>
-            @for (role of roles; track role.key) {
+            @for (role of roles | filterList: roleFilter : roleText; track role.key) {
             <tr>
               <td><strong>{{ role.name }}</strong><br /><code>{{ role.key }}</code></td>
               <td>{{ role.parentRole || '—' }}</td>
               <td>{{ role.canApprove ? 'Yes' : 'No' }}</td>
               <td>{{ role.isAdmin ? 'Yes' : 'No' }}</td>
+            </tr>
+            } @empty {
+            <tr>
+              <td class="empty-row" colspan="5">No roles match “{{ roleFilter }}”.</td>
             </tr>
             }
           </tbody>
@@ -165,54 +181,84 @@
             [(ngModel)]="rulesJson"
             spellcheck="false"
           ></textarea>
-          <span class="field-hint"
-            >Use a JSON array of rule objects with argument, operator, and value keys.</span
-          >
+          <span class="field-hint">Use a JSON array of conditions. All entries must match.</span>
         </div>
         <button class="button" type="submit">Add policy</button>
-        <p class="field-hint">Rules support argument equality and SQL statement allowlists.</p>
+        <p class="field-hint">
+          Use argument comparisons, set membership, SQL statement allowlists, UTC time windows, or
+          nested ALL, ANY, and NOT groups.
+        </p>
       </form>
     </article>
-    <article class="card">
-      <div class="section-title"><h2>Current policies</h2></div>
-      @if (permissions.length) {
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Role</th>
-              <th>Tool</th>
-              <th>Effect</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (permission of permissions; track permission.id) {
-            <tr>
-              <td>{{ permission.role }}</td>
-              <td>
-                <code>{{ permission.toolPattern }}</code> @if (permission.reason) {
-                <small class="muted"><br />{{ permission.reason }}</small> } @if
-                (permission.approverRole) {
-                <small class="muted"><br />Approver: {{ permission.approverRole }}</small> } @if
-                (permission.rules.length) {
-                <small class="muted"><br />Rules: {{ permission.rules | json }}</small> }
-              </td>
-              <td>{{ permission.effect }}</td>
-              <td>
-                <button
-                  class="button button-quiet"
-                  type="button"
-                  (click)="deletePermission(permission.id)"
-                >
-                  Remove
-                </button>
-              </td>
-            </tr>
-            }
-          </tbody>
-        </table>
+    <article class="card policies-card">
+      <div class="section-title">
+        <h2>Current policies</h2>
+        <span class="badge">{{ policies.length }}</span>
       </div>
+      @if (policies.length) { @if (policies.length > filterThreshold) {
+      <input
+        class="list-filter"
+        type="search"
+        aria-label="Filter policies"
+        placeholder="Filter by role, tool, effect or reason"
+        [(ngModel)]="policyFilter"
+      />
+      }
+      <ul class="policy-list">
+        @for (policy of policies | filterList: policyFilter : policyText; track policy.id) {
+        <li class="policy-item">
+          <div class="policy-head">
+            <code class="policy-tool">{{ policy.toolPattern }}</code>
+            <span
+              class="badge"
+              [class.badge-success]="policy.effect === 'ALLOW'"
+              [class.badge-warning]="policy.effect === 'APPROVAL_REQUIRED'"
+              [class.badge-danger]="policy.effect === 'DENY'"
+              >{{ policy.effectLabel }}</span
+            >
+            <button
+              class="bin-button"
+              type="button"
+              [class.is-armed]="pendingRemovalId === policy.id"
+              [attr.aria-label]="
+                (pendingRemovalId === policy.id ? 'Confirm removing policy ' : 'Remove policy ') +
+                policy.toolPattern +
+                ' for ' +
+                policy.role
+              "
+              [title]="pendingRemovalId === policy.id ? 'Click again to remove' : 'Remove policy'"
+              (click)="onRemovePolicy(policy.id)"
+              (blur)="cancelRemoval(policy.id)"
+              (keydown.escape)="cancelRemoval(policy.id)"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12a2 2 0 0 0 2 1.8h7a2 2 0 0 0 2-1.8l1-12M9 7V4.8A.8.8 0 0 1 9.8 4h4.4a.8.8 0 0 1 .8.8V7"
+                />
+              </svg>
+              <span class="bin-label">Remove</span>
+            </button>
+          </div>
+          <p class="policy-meta">
+            <span>{{ policy.role }}</span>
+            @if (policy.approverRole) {
+            <span>Approver: {{ policy.approverRole }}</span>
+            }
+          </p>
+          @if (policy.reason) {
+          <p class="policy-reason">{{ policy.reason }}</p>
+          } @if (policy.ruleSummaries.length) {
+          <ul class="rule-chips" aria-label="Rules (all must match)">
+            @for (rule of policy.ruleSummaries; track $index) {
+            <li [title]="rule">{{ rule }}</li>
+            }
+          </ul>
+          }
+        </li>
+        } @empty {
+        <li class="empty-state">No policies match “{{ policyFilter }}”.</li>
+        }
+      </ul>
       } @else {
       <p class="empty-state">No policies configured.</p>
       }

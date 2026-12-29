@@ -1,10 +1,11 @@
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConsoleApi, errorMessage } from '../../core/console-api';
+import { FilterListPipe, listFilterThreshold } from '../../core/filter-list.pipe';
 
 @Component({
   selector: 'app-servers',
-  imports: [FormsModule],
+  imports: [FilterListPipe, FormsModule],
   templateUrl: './servers.html',
 })
 export class Servers {
@@ -12,6 +13,13 @@ export class Servers {
   private readonly changeDetector = inject(ChangeDetectorRef);
   servers: RegistryServer[] = [];
   tools: RegistryTool[] = [];
+  serverFilter = '';
+  toolFilter = '';
+  protected readonly filterThreshold = listFilterThreshold;
+  protected readonly serverText = (server: RegistryServer) =>
+    `${server.name} ${server.prefix} ${server.environment} ${server.configuration.transport}`;
+  protected readonly toolText = (tool: RegistryTool) =>
+    `${tool.name} ${tool.description ?? ''} ${tool.riskLevel ?? 'unrated'} ${tool.enabled ? 'enabled' : 'disabled'}`;
   selectedServerId = '';
   credentialServerId = '';
   credentialServerName = '';

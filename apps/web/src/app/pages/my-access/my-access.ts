@@ -2,23 +2,22 @@ import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { ConsoleApi, errorMessage } from '../../core/console-api';
+import { FilterListPipe, listFilterThreshold } from '../../core/filter-list.pipe';
+import { PolicyView, policyText, toPolicyView } from '../../core/policy-view';
 
 @Component({
   selector: 'app-my-access',
-  imports: [DatePipe, FormsModule],
+  imports: [DatePipe, FilterListPipe, FormsModule],
   templateUrl: './my-access.html',
 })
 export class MyAccess {
   private readonly api = inject(ConsoleApi);
   private readonly changeDetector = inject(ChangeDetectorRef);
   roles: { key: string; depth: number }[] = [];
-  permissions: {
-    role: string;
-    toolPattern: string;
-    effect: string;
-    approverRole?: string;
-    reason?: string;
-  }[] = [];
+  permissions: PolicyView<EffectivePermission>[] = [];
+  policyFilter = '';
+  protected readonly filterThreshold = listFilterThreshold;
+  protected readonly policyText = policyText;
   tokens: AgentToken[] = [];
   tokenName = '';
   expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16);
@@ -40,7 +39,7 @@ export class MyAccess {
         this.api.get<AgentToken[]>('/agent-tokens'),
       ]);
       this.roles = access.roles;
-      this.permissions = access.permissions;
+      this.permissions = access.permissions.map(toPolicyView);
       this.tokens = tokens;
     } catch (error) {
       this.error = errorMessage(error);
@@ -94,13 +93,18 @@ export class MyAccess {
     }
   }
 
+  // The console and the MCP gateway are served from the same origin (proxied in development).
+  get mcpUrl(): string {
+    return new URL('/mcp', window.location.origin).href;
+  }
+
   get vsCodeSnippet(): string {
     return JSON.stringify(
       {
         servers: {
           AgentGate: {
             type: 'http',
-            url: 'http://localhost:3000/mcp',
+            url: this.mcpUrl,
             headers: { Authorization: `Bearer ${this.newToken}` },
           },
         },
@@ -122,7 +126,7 @@ export class MyAccess {
     return {
       mcpServers: {
         agentgate: {
-          url: 'http://localhost:3000/mcp',
+          url: this.mcpUrl,
           headers: { Authorization: `Bearer ${this.newToken}` },
         },
       },
@@ -140,5 +144,14 @@ interface AgentToken {
 
 interface CurrentAccess {
   readonly roles: { key: string; depth: number }[];
-  readonly permissions: MyAccess['permissions'];
+  readonly permissions: readonly EffectivePermission[];
+}
+
+interface EffectivePermission {
+  readonly role: string;
+  readonly toolPattern: string;
+  readonly effect: string;
+  readonly approverRole?: string;
+  readonly reason?: string;
+  readonly rules?: readonly unknown[];
 }

@@ -3,10 +3,11 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ConsoleApi, errorMessage } from '../../core/console-api';
 import { ConsoleAuth } from '../../core/console-auth';
+import { FilterListPipe, listFilterThreshold } from '../../core/filter-list.pipe';
 
 @Component({
   selector: 'app-users',
-  imports: [DatePipe, FormsModule],
+  imports: [DatePipe, FilterListPipe, FormsModule],
   templateUrl: './users.html',
 })
 export class Users {
@@ -14,6 +15,10 @@ export class Users {
   private readonly changeDetector = inject(ChangeDetectorRef);
   readonly currentUserId = inject(ConsoleAuth).user()?.id;
   users: UserRecord[] = [];
+  userFilter = '';
+  protected readonly filterThreshold = listFilterThreshold;
+  protected readonly userText = (user: UserRecord) =>
+    `${user.email} ${user.consoleRole} ${user.isActive ? 'active' : 'inactive'}`;
   email = '';
   temporaryPassword = '';
   consoleRole: 'admin' | 'approver' | 'member' = 'member';

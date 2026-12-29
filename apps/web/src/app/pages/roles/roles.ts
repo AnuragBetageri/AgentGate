@@ -1,18 +1,30 @@
-import { ChangeDetectorRef, Component, inject } from '@angular/core';
-import { JsonPipe } from '@angular/common';
+import { ChangeDetectorRef, Component, DestroyRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConsoleApi, errorMessage } from '../../core/console-api';
+import { FilterListPipe, listFilterThreshold } from '../../core/filter-list.pipe';
+import { PolicyView, policyText, toPolicyView } from '../../core/policy-view';
 
 @Component({
   selector: 'app-roles',
-  imports: [FormsModule, JsonPipe],
+  imports: [FilterListPipe, FormsModule],
   templateUrl: './roles.html',
+  styleUrl: './roles.css',
 })
 export class Roles {
   private readonly api = inject(ConsoleApi);
   private readonly changeDetector = inject(ChangeDetectorRef);
   roles: AccessRole[] = [];
   permissions: AccessPermission[] = [];
+  policies: PolicyView<AccessPermission>[] = [];
+  policyFilter = '';
+  roleFilter = '';
+  protected readonly filterThreshold = listFilterThreshold;
+  protected readonly policyText = policyText;
+  protected readonly roleText = (role: AccessRole) =>
+    `${role.name} ${role.key} ${role.parentRole ?? ''}`;
+  /** Policy whose bin was pressed once and now asks for confirmation. */
+  pendingRemovalId = '';
+  private disarmTimer: ReturnType<typeof setTimeout> | undefined;
   users: UserRecord[] = [];
   userRoles: UserRoleGrant[] = [];
   selectedUserId = '';
@@ -30,6 +42,7 @@ export class Roles {
 
   constructor() {
     void this.load();
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.disarmTimer));
   }
 
   async load(): Promise<void> {
@@ -41,6 +54,7 @@ export class Roles {
         this.api.get<AccessPermission[]>('/access/permissions'),
         this.api.get<UserRecord[]>('/users'),
       ]);
+      this.policies = this.permissions.map(toPolicyView);
       this.policyRole ||= this.roles[0]?.key ?? '';
       this.selectedRole ||= this.roles[0]?.key ?? '';
       this.selectedUserId ||= this.users[0]?.id ?? '';
@@ -130,8 +144,31 @@ export class Roles {
     }
   }
 
+  /** First press arms the bin; the second press removes the policy. */
+  async onRemovePolicy(permissionId: string): Promise<void> {
+    clearTimeout(this.disarmTimer);
+    if (this.pendingRemovalId !== permissionId) {
+      this.pendingRemovalId = permissionId;
+      // Safari doesn't focus buttons on click, so blur can't be relied on to disarm.
+      this.disarmTimer = setTimeout(() => {
+        this.cancelRemoval(permissionId);
+        this.changeDetector.markForCheck();
+      }, 4000);
+      return;
+    }
+    this.pendingRemovalId = '';
+    await this.deletePermission(permissionId);
+  }
+
+  cancelRemoval(permissionId: string): void {
+    if (this.pendingRemovalId === permissionId) {
+      this.pendingRemovalId = '';
+    }
+  }
+
   async deletePermission(permissionId: string): Promise<void> {
     this.error = '';
+    this.message = '';
     try {
       await this.api.delete(`/access/permissions/${permissionId}`);
       this.message = 'Policy removed.';

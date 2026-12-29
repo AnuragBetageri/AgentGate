@@ -1,0 +1,68 @@
+/* Bin: icon-only until pressed, then it grows into a red "Remove" capsule to confirm. */
+.bin-button {
+  display: inline-flex;
+  flex: none;
+  height: 2rem;
+  min-width: 2rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0 0.45rem;
+  border: 1px solid transparent;
+  border-radius: var(--ag-radius-pill);
+  background: transparent;
+  color: var(--ag-color-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--ag-duration-base) var(--ag-ease-out),
+    color var(--ag-duration-base) var(--ag-ease-out),
+    gap var(--ag-duration-spring) var(--ag-ease-spring),
+    padding var(--ag-duration-spring) var(--ag-ease-spring),
+    transform var(--ag-duration-spring) var(--ag-ease-spring);
+}
+
+.bin-button:hover,
+.bin-button:focus-visible {
+  background: var(--ag-color-danger-soft);
+  color: var(--ag-color-danger);
+}
+
+.bin-button:active {
+  transform: scale(0.9);
+  transition-duration: 110ms;
+}
+
+.bin-button svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.bin-label {
+  max-width: 0;
+  overflow: hidden;
+  font-size: 0.8rem;
+  font-weight: 650;
+  opacity: 0;
+  transition:
+    max-width var(--ag-duration-spring) var(--ag-ease-spring),
+    opacity var(--ag-duration-base) var(--ag-ease-out);
+  white-space: nowrap;
+}
+
+.bin-button.is-armed {
+  gap: 0.35rem;
+  padding-inline: 0.6rem 0.8rem;
+  background: linear-gradient(180deg, #e2483c, #b42318);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 35%);
+  color: #ffffff;
+}
+
+.is-armed .bin-label {
+  max-width: 5rem;
+  opacity: 1;
+}

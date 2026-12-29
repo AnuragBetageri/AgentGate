@@ -52,10 +52,21 @@
     </form>
   </section>
   <section class="card" style="margin-top: 1rem">
-    <div class="section-title"><h2>All users</h2></div>
+    <div class="section-title">
+      <h2>All users</h2>
+      <span class="badge">{{ users.length }}</span>
+    </div>
     @if (loading) {
     <p class="loading">Loading users…</p>
-    } @else if (users.length) {
+    } @else if (users.length) { @if (users.length > filterThreshold) {
+    <input
+      class="list-filter"
+      type="search"
+      aria-label="Filter users"
+      placeholder="Filter by email, role or status"
+      [(ngModel)]="userFilter"
+    />
+    }
     <div class="table-wrap">
       <table>
         <thead>
@@ -68,7 +79,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (user of users; track user.id) {
+          @for (user of users | filterList: userFilter : userText; track user.id) {
           <tr>
             <td>
               {{ user.email }} @if (user.mustChangePassword) {
@@ -94,6 +105,10 @@
                 {{ user.isActive ? 'Deactivate' : 'Activate' }}
               </button>
             </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td class="empty-row" colspan="6">No users match “{{ userFilter }}”.</td>
           </tr>
           }
         </tbody>

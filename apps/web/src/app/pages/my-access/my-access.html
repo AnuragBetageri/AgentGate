@@ -16,7 +16,10 @@
   } @else {
   <section class="grid grid-two">
     <article class="card">
-      <div class="section-title"><h2>Effective roles</h2></div>
+      <div class="section-title">
+        <h2>Effective roles</h2>
+        <span class="badge">{{ roles.length }}</span>
+      </div>
       @if (roles.length) {
       <div class="table-wrap">
         <table>
@@ -41,49 +44,67 @@
       }
     </article>
     <article class="card">
-      <div class="section-title"><h2>Effective tool policies</h2></div>
-      @if (permissions.length) {
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Role</th>
-              <th>Tool pattern</th>
-              <th>Effect</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (permission of permissions; track $index) {
-            <tr>
-              <td>{{ permission.role }}</td>
-              <td><code>{{ permission.toolPattern }}</code></td>
-              <td>
-                <span
-                  class="badge"
-                  [class.badge-success]="permission.effect === 'ALLOW'"
-                  [class.badge-warning]="permission.effect === 'APPROVAL_REQUIRED'"
-                  [class.badge-danger]="permission.effect === 'DENY'"
-                >
-                  {{ permission.effect }}
-                </span>
-                @if (permission.approverRole) {
-                <small class="muted"> · {{ permission.approverRole }}</small> }
-              </td>
-            </tr>
-            }
-          </tbody>
-        </table>
+      <div class="section-title">
+        <h2>Effective tool policies</h2>
+        <span class="badge">{{ permissions.length }}</span>
       </div>
+      @if (permissions.length) { @if (permissions.length > filterThreshold) {
+      <input
+        class="list-filter"
+        type="search"
+        aria-label="Filter policies"
+        placeholder="Filter by role, tool, effect or reason"
+        [(ngModel)]="policyFilter"
+      />
+      }
+      <ul class="policy-list">
+        @for (policy of permissions | filterList: policyFilter : policyText; track $index) {
+        <li class="policy-item">
+          <div class="policy-head">
+            <code class="policy-tool">{{ policy.toolPattern }}</code>
+            <span
+              class="badge"
+              [class.badge-success]="policy.effect === 'ALLOW'"
+              [class.badge-warning]="policy.effect === 'APPROVAL_REQUIRED'"
+              [class.badge-danger]="policy.effect === 'DENY'"
+              >{{ policy.effectLabel }}</span
+            >
+          </div>
+          <p class="policy-meta">
+            <span>{{ policy.role }}</span>
+            @if (policy.approverRole) {
+            <span>Approver: {{ policy.approverRole }}</span>
+            }
+          </p>
+          @if (policy.reason) {
+          <p class="policy-reason">{{ policy.reason }}</p>
+          } @if (policy.ruleSummaries.length) {
+          <ul class="rule-chips" aria-label="Rules (all must match)">
+            @for (rule of policy.ruleSummaries; track $index) {
+            <li [title]="rule">{{ rule }}</li>
+            }
+          </ul>
+          }
+        </li>
+        } @empty {
+        <li class="empty-state">No policies match “{{ policyFilter }}”.</li>
+        }
+      </ul>
       } @else {
       <p class="empty-state">No effective tool policies are configured for your roles.</p>
       }
-      <p class="field-hint">Argument-based rules can further restrict a policy at call time.</p>
+      <p class="field-hint">
+        Rules are checked against tool arguments at call time; all must match.
+      </p>
     </article>
   </section>
 
   <section class="grid grid-two" style="margin-top: 1rem">
     <article class="card">
-      <div class="section-title"><h2>Agent tokens</h2></div>
+      <div class="section-title">
+        <h2>Agent tokens</h2>
+        <span class="badge">{{ tokens.length }}</span>
+      </div>
       <form class="inline-form" (ngSubmit)="createToken()">
         <div class="field">
           <label for="tokenName">Token name</label>

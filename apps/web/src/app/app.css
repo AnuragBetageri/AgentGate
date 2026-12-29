@@ -1,97 +1,212 @@
+.topbar-shell {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  padding: 0.75rem 1rem 0;
+}
+
 .topbar {
+  position: relative;
   display: flex;
-  min-height: 4.5rem;
+  max-width: 84rem;
+  min-height: 4rem;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.5rem;
-  padding: 0 2rem;
-  border-bottom: 1px solid var(--ag-color-border);
-  background: var(--ag-color-surface);
+  gap: 0.5rem 1rem;
+  margin: 0 auto;
+  padding: 0.5rem 0.6rem 0.5rem 1.1rem;
+  border: 1px solid var(--ag-glass-border);
+  border-radius: var(--ag-radius-xl);
+  background: var(--ag-glass-fill);
+  box-shadow: var(--ag-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--ag-glass-blur)) saturate(var(--ag-glass-saturate));
+  backdrop-filter: blur(var(--ag-glass-blur)) saturate(var(--ag-glass-saturate));
+  /* Named on the bar, not the shell: a named ancestor would become its backdrop root. */
+  view-transition-name: ag-topbar;
+  transition:
+    min-height var(--ag-duration-spring) var(--ag-ease-spring-smooth),
+    padding var(--ag-duration-spring) var(--ag-ease-spring-smooth),
+    background-color var(--ag-duration-base) var(--ag-ease-out),
+    box-shadow var(--ag-duration-base) var(--ag-ease-out);
 }
 
-.brand {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.65rem;
-  color: var(--ag-color-ink);
-  font-size: 1.1rem;
-  font-weight: 750;
-  text-decoration: none;
+/* Like iOS tab bars, the bar tightens and turns more opaque once content scrolls under it. */
+.is-condensed .topbar {
+  min-height: 3.3rem;
+  padding-block: 0.3rem;
+  background: var(--ag-glass-fill-strong);
+  box-shadow: var(--ag-glass-shadow-raised);
 }
 
-.brand-mark {
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  border-radius: 0.65rem;
-  background: var(--ag-color-brand);
-  color: white;
-  font-weight: 800;
+.brand-name {
+  display: inline-block;
+  max-width: 8rem;
+  overflow: hidden;
+  transition: opacity var(--ag-duration-base) var(--ag-ease-out);
+  white-space: nowrap;
+}
+
+.is-condensed .brand-name {
+  max-width: 0;
+  opacity: 0;
 }
 
 .primary-nav {
-  display: flex;
   flex: 1;
-  align-items: center;
-  gap: 0.25rem;
+  min-width: 0;
   overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.primary-nav a {
-  padding: 0.6rem 0.7rem;
-  border-radius: var(--ag-radius-md);
+.primary-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.nav-track {
+  position: relative;
+  display: flex;
+  width: max-content;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.2rem;
+}
+
+.nav-track a {
+  position: relative;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--ag-radius-pill);
   color: var(--ag-color-muted);
   font-size: 0.875rem;
   font-weight: 600;
   text-decoration: none;
+  transition:
+    color var(--ag-duration-base) var(--ag-ease-out),
+    transform var(--ag-duration-spring) var(--ag-ease-spring);
   white-space: nowrap;
 }
 
-.primary-nav a:hover,
-.primary-nav a.active {
-  background: var(--ag-color-surface-subtle);
+.nav-track a:hover,
+.nav-track a.active {
   color: var(--ag-color-ink);
+}
+
+.nav-track a:active {
+  transform: scale(0.94);
+  transition-duration: 110ms;
+}
+
+.nav-lens {
+  position: absolute;
+  top: var(--lens-top, 0.2rem);
+  right: var(--lens-right, 100%);
+  bottom: var(--lens-bottom, 0.2rem);
+  left: var(--lens-left, 0);
+  border: 1px solid var(--ag-glass-hairline);
+  border-radius: var(--ag-radius-pill);
+  background: var(--ag-glass-tint);
+  box-shadow:
+    inset 0 1px 0 var(--ag-glass-highlight-soft),
+    inset 0 -6px 12px -8px var(--ag-glass-depth),
+    0 2px 10px var(--ag-glass-shadow-color);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    left var(--ag-duration-spring) var(--ag-ease-spring),
+    right var(--ag-duration-spring) var(--ag-ease-spring),
+    top var(--ag-duration-spring) var(--ag-ease-spring),
+    bottom var(--ag-duration-spring) var(--ag-ease-spring),
+    opacity var(--ag-duration-base) var(--ag-ease-out);
+}
+
+.nav-lens::after {
+  position: absolute;
+  right: 22%;
+  bottom: -0.2rem;
+  left: 22%;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ag-color-brand);
+  box-shadow: 0 0 8px var(--ag-color-brand);
+  content: '';
+}
+
+.nav-lens.is-visible {
+  opacity: 1;
+}
+
+.nav-lens[data-direction='right'] {
+  transition-delay: 70ms, 0ms, 0ms, 0ms, 0ms;
+}
+
+.nav-lens[data-direction='left'] {
+  transition-delay: 0ms, 70ms, 0ms, 0ms, 0ms;
+}
+
+.nav-lens[data-direction='down'] {
+  transition-delay: 0ms, 0ms, 70ms, 0ms, 0ms;
+}
+
+.nav-lens[data-direction='up'] {
+  transition-delay: 0ms, 0ms, 0ms, 70ms, 0ms;
+}
+
+.nav-lens.is-snapping {
+  transition-property: opacity;
+}
+
+.nav-lens[data-pulse='a'] {
+  animation: lens-squish-a var(--ag-duration-spring) var(--ag-ease-out);
+}
+
+.nav-lens[data-pulse='b'] {
+  animation: lens-squish-b var(--ag-duration-spring) var(--ag-ease-out);
+}
+
+@keyframes lens-squish-a {
+  35% {
+    transform: scaleY(0.84);
+  }
+}
+
+@keyframes lens-squish-b {
+  35% {
+    transform: scaleY(0.84);
+  }
 }
 
 .user-menu {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 
-.user-identity {
-  color: var(--ag-color-ink);
-  font-size: 0.82rem;
-  text-align: right;
+.appearance-toggle,
+.menu-toggle {
+  width: 2.3rem;
+  padding: 0;
 }
 
-.user-identity small {
-  display: block;
-  color: var(--ag-color-muted);
-  text-transform: capitalize;
+.appearance-toggle svg,
+.menu-toggle svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.8;
+  animation: icon-in var(--ag-duration-spring) var(--ag-ease-spring) backwards;
 }
 
-@media (max-width: 900px) {
-  .topbar {
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    padding: 0.75rem 1rem;
-  }
-
-  .primary-nav {
-    order: 3;
-    flex-basis: 100%;
-  }
-
-  .user-menu {
-    margin-left: auto;
+@keyframes icon-in {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.4);
   }
 }
 
-@media (max-width: 520px) {
-  .user-identity {
-    display: none;
+@media (max-width: 1360px) {
+  .nav-track a {
+    padding-inline: 0.55rem;
   }
 }
