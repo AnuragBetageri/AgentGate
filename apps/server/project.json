@@ -68,6 +68,13 @@
         }
       }
     },
+    "seed-demo": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "tsx apps/server/src/seed-demo.ts"
+      }
+    },
     "int-test": {
       "executor": "nx:run-commands",
       "cache": false,

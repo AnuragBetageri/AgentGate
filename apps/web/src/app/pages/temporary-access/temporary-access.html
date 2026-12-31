@@ -1,0 +1,135 @@
+<main class="page">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow">My access</p>
+      <h1>Temporary access</h1>
+      <p class="subtitle">Request an expiring role or review requests you can approve.</p>
+    </div>
+    <button class="button button-secondary" type="button" [disabled]="loading()" (click)="load()">
+      Refresh
+    </button>
+  </header>
+  @if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+  } @if (message()) {
+  <p class="success" role="status">{{ message() }}</p>
+  } @if (loading()) {
+  <p class="loading" role="status">Loading access requests…</p>
+  } @if (data(); as access) {
+  <section class="card">
+    <div class="section-title"><h2>Request a role</h2></div>
+    <form class="stack" (submit)="$event.preventDefault(); requestAccess()">
+      <div class="form-grid">
+        <div class="field">
+          <label for="access-role">Role</label>
+          <select id="access-role" [formField]="requestForm.role">
+            <option value="">Select a role</option>
+            @for (role of access.roles; track role.key) {
+            <option [value]="role.key">{{ role.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="access-team">Scope</label>
+          <select id="access-team" [formField]="requestForm.teamId">
+            <option value="">Global (admin approval)</option>
+            @for (team of access.teams; track team.id) {
+            <option [value]="team.id">{{ team.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="access-minutes">Duration in minutes (15–480)</label>
+          <input id="access-minutes" type="number" step="1" [formField]="requestForm.minutes" />
+        </div>
+        <div class="field field-full">
+          <label for="access-reason">Reason</label>
+          <textarea id="access-reason" [formField]="requestForm.reason"></textarea>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button
+          class="button"
+          type="submit"
+          [disabled]="requestForm().invalid() || requestForm().submitting()"
+        >
+          Request access
+        </button>
+      </div>
+    </form>
+  </section>
+  <section class="card" style="margin-top: 1rem">
+    <div class="section-title">
+      <h2>Requests</h2>
+      <span class="badge">{{ access.requests.length }}</span>
+    </div>
+    @if (access.requests.length) { @if (access.requests.length > filterThreshold) {
+    <input
+      class="list-filter"
+      type="search"
+      aria-label="Filter requests"
+      placeholder="Filter by person, role, team, reason or status"
+      [value]="requestFilter()"
+      (input)="requestFilter.set($any($event.target).value)"
+    />
+    }
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Requester</th>
+            <th>Role and scope</th>
+            <th>Reason</th>
+            <th>Status</th>
+            <th>Decision</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (request of access.requests | filterList: requestFilter() : requestText; track
+          request.id) {
+          <tr>
+            <td>{{ request.requesterEmail }}</td>
+            <td>{{ request.role }} · {{ request.team ?? 'Global' }} · {{ request.minutes }} min</td>
+            <td>{{ request.reason }}</td>
+            <td>
+              {{ request.status === 'APPROVE' ? 'Approved' : request.status === 'DENY' ? 'Denied' :
+              request.status === 'EXPIRED' ? 'Expired' : 'Pending' }} @if (request.status ===
+              'APPROVE') {
+              <small> · until {{ request.expiresAt | date: 'medium' }}</small>
+              }
+            </td>
+            <td class="table-actions">
+              @if (request.canDecide) {
+              <button
+                class="button"
+                type="button"
+                [disabled]="deciding() !== ''"
+                (click)="decide(request.id, 'APPROVE')"
+              >
+                Approve
+              </button>
+              <button
+                class="button button-secondary"
+                type="button"
+                [disabled]="deciding() !== ''"
+                (click)="decide(request.id, 'DENY')"
+              >
+                Deny
+              </button>
+              }
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td class="empty-row" colspan="6">No requests match “{{ requestFilter() }}”.</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    } @else {
+    <p class="empty-state">No temporary access requests.</p>
+    }
+  </section>
+  }
+</main>

@@ -7,6 +7,7 @@ import {
   type AccessPermission,
   type AccessPolicySnapshot,
   type AccessRole,
+  type AccessUserRole,
   type CreateAccessPermission,
 } from '../application/ports/access.repository';
 
@@ -37,6 +38,11 @@ interface PermissionRow extends QueryResultRow {
   argument_rules: unknown;
   approver_role: string | null;
   reason: string | null;
+}
+
+interface UserRoleRow extends QueryResultRow {
+  role: string;
+  expires_at: Date | null;
 }
 
 interface CachedSnapshot {
@@ -84,19 +90,32 @@ export class PostgresAccessRepository extends AccessRepository implements OnModu
     }
   }
 
-  async loadPolicySnapshot(userId: string): Promise<AccessPolicySnapshot> {
-    await this.ensureListener();
-    const cached = this.snapshots.get(userId);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.snapshot;
+  async loadPolicySnapshot(userId: string, serverPrefix?: string): Promise<AccessPolicySnapshot> {
+    if (serverPrefix === undefined) {
+      await this.ensureListener();
+      const cached = this.snapshots.get(userId);
+      if (cached && cached.expiresAt > Date.now()) {
+        return cached.snapshot;
+      }
     }
 
     const result = await this.pool.query<PolicyRow>(
-      `WITH RECURSIVE inherited_roles (role_id, depth, path) AS (
+      `WITH RECURSIVE active_grants(role_id) AS (
+         SELECT role_id FROM user_roles
+         WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > now())
+         UNION
+         SELECT request.role_id FROM temporary_access_requests request
+         WHERE request.user_id = $1 AND request.decision = 'APPROVE' AND request.expires_at > now()
+           AND (request.team_id IS NULL OR EXISTS (
+             SELECT 1 FROM mcp_servers server
+             JOIN access_team_members member ON member.team_id = server.owner_team_id
+             WHERE server.prefix = $2 AND server.owner_team_id = request.team_id AND member.user_id = $1
+           ))
+       ),
+       inherited_roles (role_id, depth, path) AS (
          SELECT r.id, 0, ARRAY[r.id]
-         FROM user_roles ur
+         FROM active_grants ur
          JOIN roles r ON r.id = ur.role_id
-         WHERE ur.user_id = $1 AND (ur.expires_at IS NULL OR ur.expires_at > now())
          UNION ALL
          SELECT parent.id, child.depth + 1, child.path || parent.id
          FROM inherited_roles child
@@ -118,7 +137,7 @@ export class PostgresAccessRepository extends AccessRepository implements OnModu
        LEFT JOIN role_permissions permission ON permission.role_id = role.id
        LEFT JOIN roles approver ON approver.id = permission.approver_role_id
        ORDER BY depth.depth, role.key, permission.created_at, permission.id`,
-      [userId],
+      [userId, serverPrefix ?? null],
     );
 
     const roleDepths: Record<string, number> = {};
@@ -142,13 +161,15 @@ export class PostgresAccessRepository extends AccessRepository implements OnModu
     }
 
     const snapshot = { roleDepths, permissions };
-    if (this.snapshots.size >= MAX_CACHED_USERS) {
-      this.snapshots.clear();
+    if (serverPrefix === undefined) {
+      if (this.snapshots.size >= MAX_CACHED_USERS) {
+        this.snapshots.clear();
+      }
+      this.snapshots.set(userId, {
+        expiresAt: Date.now() + SNAPSHOT_TTL_MS,
+        snapshot,
+      });
     }
-    this.snapshots.set(userId, {
-      expiresAt: Date.now() + SNAPSHOT_TTL_MS,
-      snapshot,
-    });
     return snapshot;
   }
 
@@ -223,6 +244,18 @@ export class PostgresAccessRepository extends AccessRepository implements OnModu
     );
     this.snapshots.clear();
     return result.rows.length > 0;
+  }
+
+  async listUserRoles(userId: string): Promise<AccessUserRole[]> {
+    const result = await this.pool.query<UserRoleRow>(
+      `SELECT role.key AS role, user_role.expires_at
+       FROM user_roles user_role
+       JOIN roles role ON role.id = user_role.role_id
+       WHERE user_role.user_id = $1
+       ORDER BY role.key`,
+      [userId],
+    );
+    return result.rows.map((row) => ({ role: row.role, expiresAt: row.expires_at }));
   }
 
   async assignUserRole(

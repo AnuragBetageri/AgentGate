@@ -1,19 +1,84 @@
+/*
+ * AgentGate design tokens: "Liquid Glass" theme.
+ * Translucent, refractive surfaces with specular edges, adaptive light/dark
+ * colours and spring-based motion. Light/dark follows the OS unless
+ * <html data-theme="light|dark"> overrides it.
+ */
 :root {
-  color-scheme: light;
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  color-scheme: light dark;
+  font-family:
+    ui-sans-serif,
+    -apple-system,
+    BlinkMacSystemFont,
+    'SF Pro Text',
+    Inter,
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
 
+  /* Brand */
   --ag-color-brand: #f26323;
-  --ag-color-brand-strong: #d94d12;
-  --ag-color-ink: #2f3338;
-  --ag-color-text: #282c31;
-  --ag-color-muted: #666d75;
-  --ag-color-surface: #ffffff;
-  --ag-color-surface-subtle: #f5f6f7;
-  --ag-color-border: #d9dde1;
-  --ag-color-success: #247a4b;
-  --ag-color-warning: #9a5b00;
-  --ag-color-danger: #b42318;
+  --ag-color-brand-strong: light-dark(#d94d12, #ff8d57);
+  --ag-color-brand-tertiary: #ffa737;
+  --ag-color-on-brand: #ffffff;
 
+  /* Content */
+  --ag-color-ink: light-dark(#1d1d1f, #f5f5f7);
+  --ag-color-text: light-dark(#26282c, #e8e8ed);
+  --ag-color-muted: light-dark(#5f6369, #a1a1a8);
+  --ag-color-success: light-dark(#1f7a47, #5fd394);
+  --ag-color-warning: light-dark(#8f5400, #ffc266);
+  --ag-color-danger: light-dark(#b42318, #ff8a80);
+  --ag-color-success-soft: light-dark(rgb(36 160 90 / 14%), rgb(95 211 148 / 16%));
+  --ag-color-warning-soft: light-dark(rgb(255 167 55 / 20%), rgb(255 194 102 / 16%));
+  --ag-color-danger-soft: light-dark(rgb(220 50 40 / 12%), rgb(255 138 128 / 16%));
+  --ag-color-focus: color-mix(in srgb, var(--ag-color-brand) 70%, transparent);
+
+  /* Canvas behind the glass */
+  /* Light: soft diffused pastels (warm peach complemented by sky blue and lilac). */
+  --ag-color-canvas: light-dark(#f5f3f1, #0b0c10);
+  --ag-color-orb-1: light-dark(rgb(255 196 160 / 55%), rgb(242 99 35 / 22%));
+  --ag-color-orb-2: light-dark(rgb(255 226 190 / 60%), rgb(255 140 60 / 12%));
+  --ag-color-orb-3: light-dark(rgb(168 204 255 / 55%), rgb(80 100 255 / 16%));
+  --ag-color-orb-4: light-dark(rgb(206 190 255 / 45%), rgb(170 80 255 / 12%));
+  --ag-color-canvas-dots: light-dark(transparent, rgb(255 255 255 / 4%));
+  /* Opaque-enough header for sticky table heads over scrolling rows. */
+  --ag-color-table-head: light-dark(rgb(250 249 248), rgb(34 35 42));
+  --ag-color-brand-glow: light-dark(rgb(242 99 35 / 28%), rgb(242 99 35 / 55%));
+
+  /* Glass material */
+  --ag-glass-fill: light-dark(rgb(255 255 255 / 55%), rgb(36 38 46 / 48%));
+  --ag-glass-fill-strong: light-dark(rgb(255 255 255 / 72%), rgb(44 46 56 / 68%));
+  --ag-glass-fill-subtle: light-dark(rgb(255 255 255 / 50%), rgb(255 255 255 / 6%));
+  --ag-glass-fill-hover: light-dark(rgb(255 255 255 / 78%), rgb(255 255 255 / 12%));
+  --ag-glass-tint: light-dark(rgb(255 255 255 / 80%), rgb(255 255 255 / 12%));
+  --ag-glass-border: light-dark(rgb(255 255 255 / 90%), rgb(255 255 255 / 12%));
+  --ag-glass-hairline: light-dark(rgb(20 24 32 / 8%), rgb(255 255 255 / 9%));
+  --ag-glass-outline: light-dark(rgb(255 255 255 / 70%), rgb(0 0 0 / 35%));
+  --ag-glass-highlight: light-dark(#ffffff, rgb(255 255 255 / 30%));
+  --ag-glass-highlight-soft: light-dark(rgb(255 255 255 / 60%), rgb(255 255 255 / 8%));
+  --ag-glass-depth: light-dark(rgb(255 255 255 / 0%), rgb(0 0 0 / 28%));
+  --ag-glass-glow: light-dark(rgb(255 255 255 / 85%), rgb(255 255 255 / 10%));
+  --ag-glass-shadow-color: light-dark(rgb(60 50 80 / 10%), rgb(0 0 0 / 45%));
+  --ag-glass-blur: 22px;
+  --ag-glass-saturate: 180%;
+  /* Bright top rim, inner base shading (dark mode) and a fine outer edge. */
+  --ag-glass-shadow:
+    inset 0 1px 0 var(--ag-glass-highlight), inset 0 -1px 0 var(--ag-glass-highlight-soft),
+    inset 0 -14px 24px -18px var(--ag-glass-depth), 0 0 0 0.5px var(--ag-glass-outline),
+    0 1px 2px var(--ag-glass-shadow-color), 0 12px 40px -8px var(--ag-glass-shadow-color);
+  --ag-glass-shadow-raised:
+    inset 0 1px 0 var(--ag-glass-highlight), inset 0 -1px 0 var(--ag-glass-highlight-soft),
+    inset 0 -14px 24px -18px var(--ag-glass-depth), 0 0 0 0.5px var(--ag-glass-outline),
+    0 2px 6px var(--ag-glass-shadow-color), 0 24px 60px -12px var(--ag-glass-shadow-color);
+
+  /* Legacy surface aliases (kept for existing consumers) */
+  --ag-color-surface: var(--ag-glass-fill-strong);
+  --ag-color-surface-subtle: var(--ag-glass-fill-subtle);
+  --ag-color-border: var(--ag-glass-hairline);
+
+  /* Spacing */
   --ag-space-1: 0.25rem;
   --ag-space-2: 0.5rem;
   --ag-space-3: 0.75rem;
@@ -21,7 +86,119 @@
   --ag-space-6: 1.5rem;
   --ag-space-8: 2rem;
 
-  --ag-radius-sm: 0.25rem;
-  --ag-radius-md: 0.5rem;
-  --ag-radius-lg: 0.75rem;
+  /* Radius: large, concentric corners */
+  --ag-radius-sm: 0.5rem;
+  --ag-radius-md: 0.85rem;
+  --ag-radius-lg: 1.4rem;
+  --ag-radius-xl: 1.9rem;
+  --ag-radius-pill: 999px;
+
+  /* Motion */
+  --ag-duration-fast: 160ms;
+  --ag-duration-base: 280ms;
+  --ag-duration-spring: 620ms;
+  --ag-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ag-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ag-ease-spring-smooth: cubic-bezier(0.25, 1.1, 0.5, 1);
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ag-ease-spring: linear(
+      0,
+      0.037,
+      0.13,
+      0.256,
+      0.396,
+      0.536,
+      0.666,
+      0.78,
+      0.875,
+      0.951,
+      1.006,
+      1.045,
+      1.069,
+      1.081,
+      1.083,
+      1.079,
+      1.071,
+      1.06,
+      1.049,
+      1.037,
+      1.026,
+      1.017,
+      1.009,
+      1.003,
+      0.999,
+      0.996,
+      0.994,
+      0.993,
+      0.993,
+      0.994,
+      1
+    );
+    --ag-ease-spring-smooth: linear(
+      0,
+      0.032,
+      0.111,
+      0.213,
+      0.325,
+      0.435,
+      0.538,
+      0.63,
+      0.71,
+      0.778,
+      0.834,
+      0.878,
+      0.914,
+      0.941,
+      0.962,
+      0.977,
+      0.988,
+      0.996,
+      1.001,
+      1.004,
+      1.005,
+      1.006,
+      1.006,
+      1.006,
+      1
+    );
+  }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* Accessibility: honour Reduce Transparency and Increase Contrast. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --ag-glass-fill: light-dark(#ffffff, #1e2027);
+    --ag-glass-fill-strong: light-dark(#ffffff, #23252d);
+    --ag-glass-fill-subtle: light-dark(#f3f4f7, #2a2c35);
+    --ag-glass-fill-hover: light-dark(#eceef2, #31343e);
+    --ag-glass-blur: 0px;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --ag-glass-fill: light-dark(rgb(255 255 255 / 88%), rgb(30 32 40 / 92%));
+    --ag-glass-fill-strong: light-dark(rgb(255 255 255 / 94%), rgb(36 38 46 / 95%));
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --ag-glass-fill: light-dark(#ffffff, #15161b);
+    --ag-glass-fill-strong: light-dark(#ffffff, #15161b);
+    --ag-glass-border: light-dark(#5f6369, #a1a1a8);
+    --ag-glass-hairline: light-dark(#5f6369, #a1a1a8);
+    --ag-color-muted: light-dark(#3a3d42, #d0d0d6);
+  }
 }

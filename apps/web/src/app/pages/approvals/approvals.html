@@ -1,0 +1,72 @@
+<main class="page">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow">Review requests</p>
+      <h1>Approvals inbox</h1>
+      <p class="subtitle">Review pending tool calls for roles you are authorized to approve.</p>
+    </div>
+    <button class="button button-secondary" type="button" (click)="load()">Refresh inbox</button>
+  </header>
+  @if (error) {
+  <p class="error" role="alert">{{ error }}</p>
+  } @if (message) {
+  <p class="notice" role="status">{{ message }}</p>
+  } @if (loading) {
+  <p class="loading">Loading requests…</p>
+  } @else if (requests.length) {
+  <section class="stack">
+    @for (request of requests; track request.requestNumber) {
+    <article class="card">
+      <div class="section-title">
+        <div>
+          <p class="eyebrow">Request #{{ request.requestNumber }} · {{ request.approverRole }}</p>
+          <h2><code>{{ request.toolName }}</code></h2>
+        </div>
+        <span class="badge badge-warning">Pending</span>
+      </div>
+      <p class="muted">
+        Requested by {{ request.requesterEmail }} · expires {{ request.expiresAt | date: 'short' }}
+      </p>
+      <p class="field-hint">
+        Tool arguments are not stored or displayed. Review the request with its owner before
+        deciding.
+      </p>
+      <div class="field">
+        <label [for]="'comment-' + request.requestNumber">Decision comment (required)</label>
+        <textarea
+          [id]="'comment-' + request.requestNumber"
+          [name]="'comment-' + request.requestNumber"
+          minlength="1"
+          maxlength="1000"
+          required
+          [(ngModel)]="comments[request.requestNumber]"
+        ></textarea>
+      </div>
+      <div class="form-actions">
+        <button
+          class="button"
+          type="button"
+          [disabled]="!comments[request.requestNumber]?.trim()"
+          (click)="decide(request.requestNumber, 'APPROVE')"
+        >
+          Approve
+        </button>
+        <button
+          class="button button-danger"
+          type="button"
+          [disabled]="!comments[request.requestNumber]?.trim()"
+          (click)="decide(request.requestNumber, 'DENY')"
+        >
+          Deny
+        </button>
+      </div>
+    </article>
+    }
+  </section>
+  } @else {
+  <section class="card empty-state">
+    <h2>You're all caught up</h2>
+    <p>No pending requests need your decision.</p>
+  </section>
+  }
+</main>

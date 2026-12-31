@@ -37,6 +37,7 @@ export interface AgentTokenStatus {
 
 export interface AgentTokenLookupRepository {
   findAgentTokenByHash(tokenHash: string): Promise<AgentTokenStatus | undefined>;
+  findAgentTokensByIds(tokenIds: readonly string[]): Promise<AgentTokenStatus[]>;
 }
 
 export interface CreateUserRecord {
@@ -93,6 +94,7 @@ export abstract class AgentTokenRepository implements AgentTokenLookupRepository
   abstract listAgentTokens(userId: string): Promise<AgentTokenRecord[]>;
   abstract revokeAgentToken(tokenId: string, userId: string): Promise<boolean>;
   abstract findAgentTokenByHash(tokenHash: string): Promise<AgentTokenStatus | undefined>;
+  abstract findAgentTokensByIds(tokenIds: readonly string[]): Promise<AgentTokenStatus[]>;
 }
 
 export abstract class PasswordHasher {

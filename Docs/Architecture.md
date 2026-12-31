@@ -204,7 +204,7 @@ The pipeline is an ordered list of small **steps** (`AuthenticateStep`, `Resolve
 
 | Concern | Core approach | Later (behind the same ports) |
 |---|---|---|
-| More agent traffic | Stateless `server` instances behind a load balancer; if needed, dedicated gateway-only instances (`AG_MODULES=gateway`). The policy check runs in memory with no DB round-trip | Redis-backed rate limits, read replica |
+| More agent traffic | `server` instances behind a load balancer with sticky routing on `Mcp-Session-Id` ([ADR-0011](./adr/0011-stateful-mcp-sessions.md)); if needed, dedicated gateway-only instances (`AG_MODULES=gateway`). The policy check runs in memory with no DB round-trip | Redis-backed rate limits, read replica |
 | More console users | Stateless API, keyset pagination, indexed queries | Materialized views for dashboards |
 | Audit volume | Append-only table + targeted indexes | Monthly partitions, retention job |
 | Slow upstream servers | Per-upstream timeouts, connection reuse, bounded concurrency | Circuit breakers, per-upstream queues |

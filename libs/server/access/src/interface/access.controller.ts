@@ -27,8 +27,11 @@ import {
   InvalidApprovalPolicyError,
   InvalidRoleExpiryError,
 } from '../application/access-admin.service';
-import { argumentRuleSchema, policyEffectSchema } from '../application/argument-rule.schema';
-import type { CreateAccessPermission } from '../application/ports/access.repository';
+import { argumentRulesSchema, policyEffectSchema } from '../application/argument-rule.schema';
+import {
+  AccessRepository,
+  type CreateAccessPermission,
+} from '../application/ports/access.repository';
 
 const userIdSchema = z.string().uuid();
 const roleKeySchema = z.string().regex(/^[A-Z][A-Z0-9_]*$/);
@@ -48,7 +51,7 @@ const permissionSchema = z.object({
     .regex(/^[A-Za-z0-9_*:-]+$/)
     .max(200),
   effect: policyEffectSchema,
-  rules: z.array(argumentRuleSchema).default([]),
+  rules: argumentRulesSchema.default([]),
   approverRole: roleKeySchema.optional(),
   reason: z.string().max(500).optional(),
 });
@@ -98,6 +101,12 @@ export class AccessController {
     }
   }
 
+  @Get('users/:userId/roles')
+  listUserRoles(@Param('userId') rawUserId: string) {
+    const userId = parse(userIdSchema, rawUserId);
+    return this.admin.listUserRoles(userId);
+  }
+
   @Put('users/:userId/roles/:roleKey')
   async assignRole(
     @Param('userId') rawUserId: string,
@@ -133,6 +142,25 @@ export class AccessController {
     } catch (error) {
       throw mapAccessError(error);
     }
+  }
+}
+
+@Controller('access')
+@UseGuards(ConsoleAuthGuard, PasswordChangedGuard)
+export class CurrentAccessController {
+  constructor(@Inject(AccessRepository) private readonly repository: AccessRepository) {}
+
+  @Get('me')
+  async current(@Req() request: ConsoleRequest) {
+    const userId = request.consoleUser?.id;
+    if (!userId) {
+      throw new Error('Console authentication guard did not attach the authenticated user');
+    }
+    const snapshot = await this.repository.loadPolicySnapshot(userId);
+    return {
+      roles: Object.entries(snapshot.roleDepths).map(([key, depth]) => ({ key, depth })),
+      permissions: snapshot.permissions,
+    };
   }
 }
 

@@ -4,10 +4,12 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { AddressInfo } from 'node:net';
 import { createServer } from 'node:http';
+import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { startTestPostgres } from '@agentgate/server-testing';
+import { AccessPolicyService } from '@agentgate/server-access';
 import {
   createDatabaseClient,
   runDatabaseMigrations,
@@ -159,6 +161,16 @@ describe('MCP gateway integration', () => {
         process.env[name] = value;
       }
     }
+  });
+
+  it('sets baseline HTTP security headers', async () => {
+    const response = await fetch(`${baseUrl}/healthz`);
+
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+    expect(response.headers.get('referrer-policy')).toBeTruthy();
+    expect(response.headers.get('content-security-policy')).toBeTruthy();
+    expect(response.headers.get('x-powered-by')).toBeNull();
   });
 
   it('registers and discovers two servers, then exposes only enabled, permitted tools', async () => {
@@ -582,12 +594,11 @@ describe('MCP gateway integration', () => {
       role: 'DEVELOPER',
       expiresAt: null,
     });
-
-    const revokeRole = await fetch(`${apiUrl}/access/users/${createdUser.id}/roles/DEVELOPER`, {
-      method: 'DELETE',
+    const userRolesResponse = await fetch(`${apiUrl}/access/users/${createdUser.id}/roles`, {
       headers: adminAuthorization,
     });
-    expect(revokeRole.status).toBe(204);
+    expect(userRolesResponse.status).toBe(200);
+    expect(await userRolesResponse.json()).toEqual([{ role: 'DEVELOPER', expiresAt: null }]);
 
     const createPermission = await fetch(`${apiUrl}/access/permissions`, {
       method: 'POST',
@@ -657,6 +668,19 @@ describe('MCP gateway integration', () => {
       }),
     });
     expect(changePassword.status).toBe(204);
+
+    const currentAccess = await fetch(`${apiUrl}/access/me`, {
+      headers: memberAuthorization,
+    });
+    expect(currentAccess.status).toBe(200);
+    expect(await currentAccess.json()).toMatchObject({
+      roles: expect.arrayContaining([expect.objectContaining({ key: 'DEVELOPER', depth: 0 })]),
+    });
+    const revokeRole = await fetch(`${apiUrl}/access/users/${createdUser.id}/roles/DEVELOPER`, {
+      method: 'DELETE',
+      headers: adminAuthorization,
+    });
+    expect(revokeRole.status).toBe(204);
 
     const memberUserList = await fetch(`${apiUrl}/users`, {
       headers: memberAuthorization,
@@ -762,6 +786,278 @@ describe('MCP gateway integration', () => {
       });
       expect(response.status).toBe(401);
     }
+  });
+
+  it('applies approved temporary roles only to owned connectors and stops applying them after expiry', async () => {
+    const memberEmail = 'temporary-access@example.test';
+    const memberPassword = 'integration-only-password';
+    const {
+      rows: [member],
+    } = await database.pool.query<{ id: string }>(
+      `INSERT INTO users (email, password_hash, console_role, must_change_password)
+       VALUES ($1, $2, 'member', false) RETURNING id`,
+      [memberEmail, await new Argon2PasswordHasher().hash(memberPassword)],
+    );
+    if (!member) throw new Error('Temporary-access test member was not created');
+
+    async function login(email: string, password: string) {
+      const result = await fetch(`${apiUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      expect(result.status).toBe(200);
+      const session = (await result.json()) as { accessToken: string };
+      return { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/json' };
+    }
+    const admin = await login(adminEmail, adminPassword);
+    const approver = await login(approverEmail, approverPassword);
+    const requester = await login(memberEmail, memberPassword);
+    async function write(path: string, headers: typeof admin, body: object, method = 'POST') {
+      return fetch(`${apiUrl}${path}`, { method, headers, body: JSON.stringify(body) });
+    }
+
+    const teamResponse = await write('/access/teams', admin, { name: 'Temporary-access test' });
+    expect(teamResponse.status).toBe(201);
+    const { id: teamId } = (await teamResponse.json()) as { id: string };
+    const teamMembers = `/access/teams/${teamId}/members`;
+    expect(
+      (await write(`${teamMembers}/${member.id}`, admin, { canApprove: true }, 'PUT')).status,
+    ).toBe(204);
+
+    const {
+      rows: [owned],
+    } = await database.pool.query<{ id: string }>(
+      `INSERT INTO mcp_servers (name, prefix, environment, transport, configuration)
+       VALUES ('Owned integration connector', 'owned', 'development', 'http', '{"transport":"http","url":"http://example.test"}')
+       RETURNING id`,
+    );
+    if (!owned) throw new Error('Owned connector was not created');
+    expect(
+      (await write(`/access/teams/servers/${owned.id}`, admin, { teamId }, 'PUT')).status,
+    ).toBe(204);
+    const rule = {
+      operator: 'ANY',
+      rules: [{ argument: 'mode', operator: 'ARG_IN', value: ['preview', 'summary'] }],
+    };
+    expect(
+      (
+        await write('/access/permissions', admin, {
+          role: 'DEVELOPER',
+          toolPattern: '*__temporary_test',
+          effect: 'ALLOW',
+          rules: [rule],
+        })
+      ).status,
+    ).toBe(201);
+
+    const input = { role: 'DEVELOPER', teamId, minutes: 15, reason: 'Integration test' };
+    expect(
+      (await write('/access/temporary', requester, { ...input, role: 'SECURITY_ADMIN' })).status,
+    ).toBe(400);
+    const requested = await write('/access/temporary', requester, input);
+    expect(requested.status).toBe(201);
+    const { id } = (await requested.json()) as { id: string };
+    const decisionPath = `/access/temporary/${id}/decision`;
+    expect((await write(decisionPath, requester, { decision: 'APPROVE' })).status).toBe(404);
+    expect((await write(decisionPath, approver, { decision: 'APPROVE' })).status).toBe(404);
+    expect(
+      (await write(`${teamMembers}/${approverUserId}`, admin, { canApprove: true }, 'PUT')).status,
+    ).toBe(204);
+    const inbox = await fetch(`${apiUrl}/access/temporary`, { headers: approver });
+    expect(await inbox.json()).toMatchObject({ requests: [{ id, canDecide: true }] });
+    expect((await write(decisionPath, approver, { decision: 'APPROVE' })).status).toBe(204);
+    expect((await write(decisionPath, approver, { decision: 'APPROVE' })).status).toBe(404);
+
+    const access = app.get(AccessPolicyService);
+    const args = { mode: 'preview' };
+    await expect(access.evaluate(member.id, 'owned__temporary_test', args)).resolves.toMatchObject({
+      effect: 'ALLOW',
+    });
+    await expect(access.evaluate(member.id, 'owned__temporary_test', {})).resolves.toMatchObject({
+      effect: 'DENY',
+    });
+    await expect(access.evaluate(member.id, 'second__temporary_test', args)).resolves.toMatchObject(
+      { effect: 'DENY' },
+    );
+
+    await database.pool.query(
+      `UPDATE temporary_access_requests SET expires_at = now() - interval '1 second' WHERE id = $1`,
+      [id],
+    );
+    await expect(access.evaluate(member.id, 'owned__temporary_test', args)).resolves.toMatchObject({
+      effect: 'DENY',
+    });
+
+    const globalRequest = await write('/access/temporary', requester, { ...input, teamId: null });
+    expect(globalRequest.status).toBe(201);
+    const global = (await globalRequest.json()) as { id: string };
+    const globalPath = `/access/temporary/${global.id}/decision`;
+    expect((await write(globalPath, approver, { decision: 'APPROVE' })).status).toBe(404);
+    expect((await write(globalPath, admin, { decision: 'APPROVE' })).status).toBe(204);
+    await expect(access.evaluate(member.id, 'second__temporary_test', args)).resolves.toMatchObject(
+      { effect: 'ALLOW' },
+    );
+  });
+
+  it('blocks outbound secrets and masks returned data on the MCP path', async () => {
+    const client = new Client({ name: 'dlp-test', version: '1.0.0' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+        requestInit: { headers: { authorization: `Bearer ${agentToken}` } },
+      }),
+    );
+    try {
+      const denied = await client.callTool({
+        name: 'pgdemo__query',
+        arguments: { sql: `SELECT 'ghp_${'x'.repeat(36)}'` },
+      });
+      expect(denied.isError).toBe(true);
+      expect(JSON.stringify(denied)).toContain('DLP blocked');
+
+      const result = await client.callTool({
+        name: 'pgdemo__query',
+        arguments: { sql: "SELECT 'example@example.test'" },
+      });
+      expect(result.isError).toBeFalsy();
+      expect(JSON.stringify(result)).toContain('[REDACTED EMAIL]');
+      expect(JSON.stringify(result)).not.toContain('example@example.test');
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('notifies connected clients when their visible tools change', async () => {
+    const client = new Client({ name: 'list-changed-test', version: '1.0.0' });
+    let notifications = 0;
+    client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+      notifications += 1;
+    });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+        requestInit: { headers: { authorization: `Bearer ${agentToken}` } },
+      }),
+    );
+    const denyRule = `INSERT INTO role_permissions (role_id, tool_pattern, effect, reason)
+       SELECT id, 'pgdemo__list_tables', 'DENY', 'list-changed test' FROM roles WHERE key = 'INTERN'`;
+    try {
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toContain(
+        'pgdemo__list_tables',
+      );
+
+      await database.pool.query(denyRule);
+      await waitForNotification(() => notifications > 0);
+      expect((await client.listTools()).tools.map((tool) => tool.name)).not.toContain(
+        'pgdemo__list_tables',
+      );
+
+      const before = notifications;
+      await database.pool.query("DELETE FROM role_permissions WHERE reason = 'list-changed test'");
+      await waitForNotification(() => notifications > before);
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toContain(
+        'pgdemo__list_tables',
+      );
+    } finally {
+      await database.pool.query("DELETE FROM role_permissions WHERE reason = 'list-changed test'");
+      await client.close();
+    }
+
+    async function waitForNotification(received: () => boolean): Promise<void> {
+      // Re-announce until the client's event stream is open; undelivered notices are resent.
+      for (let attempt = 0; attempt < 40 && !received(); attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        if (attempt % 4 === 3) {
+          await database.pool.query("SELECT pg_notify('gateway_tools_changed', 'test')");
+        }
+      }
+      expect(received()).toBe(true);
+    }
+  });
+
+  it('binds MCP sessions to their token and closes them when the token is revoked', async () => {
+    const sessionToken = `ag_${'F'.repeat(43)}`;
+    await database.pool.query(
+      `INSERT INTO agent_tokens (user_id, name, token_hash, expires_at)
+       VALUES ($1, 'session binding', $2, now() + interval '1 hour')`,
+      [gatewayUserId, hashAgentToken(sessionToken)],
+    );
+    const headers = (token: string, sessionId?: string) => ({
+      authorization: `Bearer ${token}`,
+      accept: 'application/json, text/event-stream',
+      'content-type': 'application/json',
+      'mcp-protocol-version': '2025-06-18',
+      ...(sessionId ? { 'mcp-session-id': sessionId } : {}),
+    });
+    const initialized = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: headers(sessionToken),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-06-18',
+          capabilities: {},
+          clientInfo: { name: 'raw-session-test', version: '1.0.0' },
+        },
+      }),
+    });
+    expect(initialized.status).toBe(200);
+    await initialized.text();
+    const sessionId = initialized.headers.get('mcp-session-id') ?? '';
+    expect(sessionId).not.toBe('');
+    const notified = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: headers(sessionToken, sessionId),
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+    });
+    expect(notified.status).toBe(202);
+
+    const hijack = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: headers(agentToken, sessionId),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+    });
+    expect(hijack.status).toBe(404);
+    expect((await fetch(`${baseUrl}/mcp`, { headers: headers(agentToken) })).status).toBe(400);
+
+    const stream = await fetch(`${baseUrl}/mcp`, { headers: headers(sessionToken, sessionId) });
+    expect(stream.status).toBe(200);
+    expect(stream.headers.get('content-type')).toContain('text/event-stream');
+    const reader = stream.body?.getReader();
+    if (!reader) throw new Error('The MCP event stream has no body');
+
+    await database.pool.query('UPDATE agent_tokens SET revoked_at = now() WHERE token_hash = $1', [
+      hashAgentToken(sessionToken),
+    ]);
+    const ended = (async () => {
+      while (!(await reader.read()).done) {
+        // Drain keep-alive frames until the gateway closes the stream.
+      }
+      return true;
+    })();
+    await expect(
+      Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve(false), 10_000))]),
+    ).resolves.toBe(true);
+  });
+
+  it('rejects MCP requests over the shared per-user limit with HTTP 429', async () => {
+    await database.pool.query(
+      `INSERT INTO gateway_rate_counters (scope, window_start, hits)
+       VALUES ($1, date_trunc('minute', now()) + interval '1 minute', 120)
+       ON CONFLICT (scope) DO UPDATE SET window_start = excluded.window_start, hits = excluded.hits`,
+      [`user:${gatewayUserId}`],
+    );
+    const response = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${agentToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+    });
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('60');
   });
 });
 

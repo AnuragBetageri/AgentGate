@@ -806,6 +806,14 @@ Redis holds no source-of-truth data. Losing it only resets rate limits and cache
   - Angular Material 3 with a custom theme (primary `#F26323`, tertiary `#FFA737`, neutral `#474C53`), so it matches the In Time Tec deck;
   - dark mode;
   - CDK virtual scroll for the audit table.
+- **Visual theme ("Liquid Glass"):** inspired by Apple's Liquid Glass material. Tokens live in `libs/web/ui/src/lib/theme/tokens.css`:
+  - translucent glass surfaces (`backdrop-filter` blur + saturation) with a specular rim and a pointer-following highlight, over a soft, diffused pastel canvas (warm peach complemented by sky blue and lilac) in light mode and a subtly tinted one in dark mode;
+  - light/dark via `light-dark()`; it follows the OS by default and the top-bar button flips light/dark in one click (`Appearance` service, stored in `localStorage`; picking the OS appearance goes back to following the OS);
+  - adaptive navigation: links stay in the bar when they fit, move to their own row when they don't, and open from a Menu button in the bar on small screens (together with the account details and Sign out), so no link is ever hidden;
+  - roles page: current policies are a compact, filterable list with readable rule chips and a bin button that asks for a second press before removing;
+  - long sections (effective tool policies, role catalog, users, servers, discovered tools, access requests) show a count badge and, once they hold more than 5 items, a filter box; effective policies use the same compact card list, and every table scrolls inside its card with a sticky header;
+  - spring motion (`linear()` spring easings): a floating capsule nav whose glass lens stretches between links, a bar that condenses on scroll, staggered content entrances, spring button presses and route cross-fades via the View Transitions API;
+  - honours `prefers-reduced-motion`, `prefers-reduced-transparency` and `prefers-contrast: more`, with opaque fallbacks when `backdrop-filter` is unsupported.
 - **Accessibility:** Material's a11y features, colour is never the only signal (decision badges have icon + text), keyboard shortcuts in the approvals inbox (`A` approve, `D` deny).
 
 ### 9.2 Folder structure

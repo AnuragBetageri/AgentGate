@@ -13,11 +13,11 @@ For core:
 - **Console:** email + password (argon2id), JWT access token (1 h).
 - **Agents:** opaque bearer agent tokens (stored as SHA-256 hashes).
 - **No Redis or worker.** Caches are in memory in each process, refreshed by Postgres `LISTEN/NOTIFY`. Approval expiry is evaluated at read/decide time.
-- **MCP transport:** Streamable HTTP in **stateless** mode, so gateway instances need no sticky sessions.
+- **MCP transport:** Streamable HTTP in **stateless** mode, so gateway instances need no sticky sessions. _Amended by [ADR-0011](./0011-stateful-mcp-sessions.md): the gateway is now stateful._
 
 Identity, cache, notification and job concerns sit behind ports so Keycloak, Redis and a worker can be added in Complexity 1–2 as new adapters.
 
 ## Consequences
 
 - Fewer moving parts to build, run and test for the core demo.
-- `tools/list_changed` push notifications are not available in stateless mode. Agents see permission changes on their next `tools/list`. Revisit when moving to stateful sessions.
+- `tools/list_changed` push notifications are not available in stateless mode. Agents see permission changes on their next `tools/list`. Resolved by [ADR-0011](./0011-stateful-mcp-sessions.md).

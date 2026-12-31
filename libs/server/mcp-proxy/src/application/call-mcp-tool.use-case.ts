@@ -4,6 +4,7 @@ import type { ApprovalService } from '@agentgate/server-approval';
 import type { AccessPolicyService } from '@agentgate/server-access';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { performance } from 'node:perf_hooks';
+import { containsOutboundSecret } from './data-loss-prevention';
 import { McpToolRegistry } from './ports/mcp-tool-registry';
 
 export interface CallMcpToolInput {
@@ -36,11 +37,17 @@ export class CallMcpToolUseCase {
       input.toolName,
       input.arguments,
     );
-    if (decision.effect === 'DENY') {
+    const denialReason =
+      decision.effect === 'DENY'
+        ? decision.reason
+        : containsOutboundSecret(input.arguments)
+          ? 'DLP blocked suspected credentials in tool arguments'
+          : undefined;
+    if (denialReason !== undefined) {
       const serverPrefix = qualified?.prefix ?? 'unknown';
-      await this.writeAudit(input, serverPrefix, 'deny', 'failure', decision.reason, startedAt);
+      await this.writeAudit(input, serverPrefix, 'deny', 'failure', denialReason, startedAt);
       return {
-        content: [{ type: 'text', text: `Denied by AgentGate: ${decision.reason}.` }],
+        content: [{ type: 'text', text: `Denied by AgentGate: ${denialReason}.` }],
         isError: true,
       };
     }

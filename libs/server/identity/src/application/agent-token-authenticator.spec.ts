@@ -5,14 +5,18 @@ describe('AgentTokenAuthenticator', () => {
   const now = new Date('2026-12-22T00:00:00.000Z');
 
   it('looks up only a SHA-256 digest and returns the active user identity', async () => {
-    const findAgentTokenByHash = vi.fn(async (): Promise<AgentTokenStatus> => ({
+    const record: AgentTokenStatus = {
       tokenId: 'token-1',
       userId: 'user-1',
       userIsActive: true,
       expiresAt: new Date('2026-12-23T00:00:00.000Z'),
       revokedAt: null,
-    }));
-    const repository = { findAgentTokenByHash } satisfies AgentTokenLookupRepository;
+    };
+    const findAgentTokenByHash = vi.fn(async () => record);
+    const repository = {
+      findAgentTokenByHash,
+      findAgentTokensByIds: vi.fn(async () => [record]),
+    } satisfies AgentTokenLookupRepository;
     const authenticator = new AgentTokenAuthenticator(repository, { now: () => now });
     const token = `ag_${'a'.repeat(43)}`;
 
@@ -22,6 +26,7 @@ describe('AgentTokenAuthenticator', () => {
     });
     expect(findAgentTokenByHash).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f]{64}$/));
     expect(findAgentTokenByHash).not.toHaveBeenCalledWith(token);
+    await expect(authenticator.activeTokenIds(['token-1'])).resolves.toEqual(new Set(['token-1']));
   });
 
   it.each<{ name: string; record: AgentTokenStatus }>([
@@ -58,18 +63,23 @@ describe('AgentTokenAuthenticator', () => {
   ])('rejects an $name', async ({ record }) => {
     const repository = {
       findAgentTokenByHash: vi.fn(async () => record),
+      findAgentTokensByIds: vi.fn(async () => [record]),
     } satisfies AgentTokenLookupRepository;
     const authenticator = new AgentTokenAuthenticator(repository, { now: () => now });
 
     await expect(
       authenticator.authenticate(`Bearer ag_${'v'.repeat(43)}`),
     ).resolves.toBeUndefined();
+    await expect(authenticator.activeTokenIds(['token-1'])).resolves.toEqual(new Set());
   });
 
   it('does not query storage for missing or malformed bearer credentials', async () => {
     const findAgentTokenByHash = vi.fn(async () => undefined);
     const authenticator = new AgentTokenAuthenticator(
-      { findAgentTokenByHash } satisfies AgentTokenLookupRepository,
+      {
+        findAgentTokenByHash,
+        findAgentTokensByIds: vi.fn(async () => []),
+      } satisfies AgentTokenLookupRepository,
       { now: () => now },
     );
 

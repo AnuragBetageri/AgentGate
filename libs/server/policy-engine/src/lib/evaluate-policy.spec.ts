@@ -499,3 +499,50 @@ describe('evaluatePolicy', () => {
     }
   });
 });
+describe('advanced policy conditions', () => {
+  const policy = (args: Record<string, unknown>, time: string) =>
+    evaluatePolicy({
+      roles: ['DEVELOPER'],
+      toolName: 'team__read',
+      arguments: args,
+      now: new Date(`2026-01-01T${time}:00Z`),
+      permissions: [
+        {
+          role: 'DEVELOPER',
+          toolPattern: 'team__read',
+          effect: 'ALLOW',
+          rules: [
+            {
+              operator: 'ALL',
+              rules: [
+                { operator: 'UTC_TIME_BETWEEN', start: '22:00', end: '03:00' },
+                {
+                  operator: 'NOT',
+                  rule: { argument: 'format', operator: 'ARG_IN', value: ['raw'] },
+                },
+                {
+                  operator: 'ANY',
+                  rules: [
+                    { argument: 'limit', operator: 'ARG_LTE', value: 10 },
+                    { argument: 'mode', operator: 'ARG_EQUALS', value: 'preview' },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }).effect;
+
+  it('honors nested groups, midnight windows, and exclusive end times', () => {
+    expect(policy({ format: 'summary', limit: 10 }, '22:00')).toBe('ALLOW');
+    expect(policy({ format: 'summary', limit: 11, mode: 'preview' }, '02:59')).toBe('ALLOW');
+    expect(policy({ format: 'summary', limit: 10 }, '03:00')).toBe('DENY');
+    expect(policy({ format: 'raw', limit: 10 }, '02:59')).toBe('DENY');
+  });
+
+  it('does not turn absent or incompatible arguments into a negated allow', () => {
+    expect(policy({ limit: 10 }, '22:00')).toBe('DENY');
+    expect(policy({ format: 3, limit: 10 }, '22:00')).toBe('DENY');
+  });
+});
